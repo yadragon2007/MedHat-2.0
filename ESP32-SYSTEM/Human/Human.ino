@@ -71,9 +71,6 @@ void normalHeartBeat() {
   unsigned long finalTime = millis();
 }
 
-void lowBloodPressure() {
-  return;
-}
 void ventircularFirbrillation() {
   return;
 }
