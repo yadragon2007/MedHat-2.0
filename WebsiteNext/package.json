@@ -1,0 +1,24 @@
+{
+  "name": "websitenext",
+  "private": true,
+  "version": "0.1.0",
+  "description": "MedHat ECG monitor: Next.js + socket.io from one server",
+  "scripts": {
+    "dev": "node server.js",
+    "build": "next build",
+    "start": "NODE_ENV=production node server.js",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "chart.js": "^4.6.2",
+    "next": "^16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^16.5.0"
+  }
+}
