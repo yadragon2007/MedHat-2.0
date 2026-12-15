@@ -1,3 +1,8 @@
+// ---------- Mode menu: buttons, LEDs, and which mode runs ----------
+// To add a mode: give it a file with <mode>Heart(), <mode>Ecg() and <mode>Reset(),
+// then add it to resetModeState() and HeartMode() here, and to ecgCurrentLevel()
+// in EcgSignals.ino.
+
 unsigned long lastPressMs[4] = { 0, 0, 0, 0 };
 
 // Safe to call from anywhere, including inside moveServo()
@@ -18,16 +23,13 @@ void pollButtons() {
 
 // Put everything back to a clean state when switching modes
 void resetModeState() {
-  atriumServo.write(0);
-  ventricleServo.write(0);
+  atriumServo.write(SERVO_REST);
+  ventricleServo.write(SERVO_REST);
 
-  // complete heart block
-  hbInitialized = false;
-  hbHasAtrial = false;
-  hbHasVentricle = false;
-
-  // ECG task restarts cleanly
-  ecgBeatTrigger = false;
+  normalReset();
+  sickSinusReset();
+  mobitzReset();
+  heartBlockReset();
 }
 
 void HeartMode() {
@@ -38,9 +40,11 @@ void HeartMode() {
   }
 
   switch (currentMode) {
-    case 0: normalHeartBeat(); break;
-    case 1: lowBloodPressure(); break;
-    case 2: ventircularFirbrillation(); break;
-    case 3: completeHeartBlock(); break;
+    case MODE_NORMAL:      normalHeart();     break;
+    case MODE_SICK_SINUS:  sickSinusHeart();  break;
+    case MODE_MOBITZ_II:   mobitzHeart();     break;
+    case MODE_HEART_BLOCK: heartBlockHeart(); break;
   }
+
+  ecgPlotTick();
 }

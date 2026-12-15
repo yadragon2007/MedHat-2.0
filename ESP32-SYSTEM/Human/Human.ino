@@ -1,9 +1,31 @@
+// ===================== Human ESP32 (the patient) =====================
+// Moves the servo heart model and outputs an analog ECG on GPIO25 (DAC).
+//
+// Code layout (one file per job, Arduino joins them into one sketch):
+//   Human.ino                     pins, shared globals, setup(), loop()
+//   HeartModeMenu.ino             buttons + LEDs, picks the mode, calls it
+//   HeartMovement.ino             shared servo helpers (selectBpm, moveServo, servoBeat)
+//   EcgSignals.ino                shared ECG task: writes the active mode's ECG to the DAC
+//   Mode1_Normal.ino              Mode 1  Normal sinus rhythm
+//   Mode2_SickSinus.ino           Mode 2  Sick sinus syndrome
+//   Mode3_MobitzII.ino            Mode 3  Mobitz II (2nd degree AV block)
+//   Mode4_CompleteHeartBlock.ino  Mode 4  Complete heart block
+//
+// Every mode file has the same 3 functions (replace <mode> with the prefix):
+//   <mode>Heart()  called again and again from loop(): moves the servos
+//   <mode>Ecg()    called ~1000 times/s by the ECG task: returns the ECG level 0.0 .. 1.0
+//   <mode>Reset()  called once when the user switches to another mode
+
 #include <ESP32Servo.h>
 Servo atriumServo;
 Servo ventricleServo;
 
 const int atriumServoPin = 18;
 const int ventricleServoPin = 19;
+
+// Servo angles shared by every mode (never more than 25 degrees)
+const int SERVO_REST = 0;
+const int SERVO_CONTRACT = 25;
 
 const int GreenLED = 23;
 const int RedLED1 = 13;
@@ -17,10 +39,16 @@ const int btn3 = 4;
 const int btn4 = 33;
 const int BTNs[4] = { btn1, btn2, btn3, btn4 };
 
-const int NUM_MODES = 4;
-int currentMode = -1;  // -1 = nothing selected
-bool lastState[4] = { HIGH, HIGH, HIGH, HIGH };
+// Mode numbers (button 1 = index 0 ... button 4 = index 3)
+const int MODE_NONE = -1;
+const int MODE_NORMAL = 0;         // button 1, green LED
+const int MODE_SICK_SINUS = 1;     // button 2, red LED 1
+const int MODE_MOBITZ_II = 2;      // button 3, red LED 2
+const int MODE_HEART_BLOCK = 3;    // button 4, red LED 3
 
+const int NUM_MODES = 4;
+volatile int currentMode = MODE_NONE;  // volatile: also read by the ECG task on core 0
+bool lastState[4] = { HIGH, HIGH, HIGH, HIGH };
 
 const int bpmPotentiometerPin = 34;
 const int ecgSignalPin = 25;
@@ -31,46 +59,25 @@ volatile bool modeChanged = false;  // set by pollButtons(), cleared by HeartMod
 void setup() {
   atriumServo.attach(atriumServoPin, 500, 2500);
   ventricleServo.attach(ventricleServoPin, 500, 2500);
-  atriumServo.write(0);
-  ventricleServo.write(0);
+  atriumServo.write(SERVO_REST);
+  ventricleServo.write(SERVO_REST);
 
   for (int i = 0; i < NUM_MODES; i++) {
     pinMode(BTNs[i], INPUT_PULLUP);
     pinMode(LEDs[i], OUTPUT);
     digitalWrite(LEDs[i], LOW);
   }
-  // ecg signal
-  ecgSetup();
-
 
   Serial.begin(115200);
   Serial.println("ESP32 Serial Monitor ready");
 
   analogReadResolution(12);
+  randomSeed(esp_random());
+
+  // ECG signal on the DAC (starts its own task)
+  ecgSetup();
 }
 
 void loop() {
   HeartMode();
-}
-
-
-void normalHeartBeat() {
-  int bpm = selectBpm();
-  ecgStartBeat(bpm);
-  float bps = bpm / 60.0;
-  float beatPirod = 1.0 / bps;
-
-  unsigned long StartTime = millis();
-  // atrium(50, 50);
-  moveServo(atriumServo, 0, 25, beatPirod * 1000 / 8);
-  moveServo(atriumServo, 25, 0, beatPirod * 1000 / 8);
-  moveServo(ventricleServo, 0, 25, beatPirod * 1000 / 8 * 3);
-  moveServo(ventricleServo, 25, 0, beatPirod * 1000 / 8 * 3);
-  unsigned long middel = millis();
-  // ventricle(350, 350);
-  unsigned long finalTime = millis();
-}
-
-void ventircularFirbrillation() {
-  return;
 }

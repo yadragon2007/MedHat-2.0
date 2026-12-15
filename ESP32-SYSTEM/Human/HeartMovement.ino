@@ -1,9 +1,14 @@
+// ---------- Shared servo helpers (used by every mode) ----------
+
+// Heart rate from the potentiometer: 40 .. 150 BPM
 int selectBpm() {
   int raw = analogRead(bpmPotentiometerPin);
-  return map(raw, 0, 4095, 40, 150);   // removed the 50 ms delay
+  return map(raw, 0, 4095, 40, 150);
 }
 
-void moveServo(Servo &s, int ang1, int ang2, unsigned long durationMs, void (*onTick)()) {
+// Move a servo smoothly from ang1 to ang2 in durationMs.
+// Keeps reading the buttons and stops at once if the mode changes.
+void moveServo(Servo &s, int ang1, int ang2, unsigned long durationMs) {
   if (modeChanged) return;             // abandon the beat immediately
 
   if (durationMs == 0 || ang1 == ang2) {
@@ -20,12 +25,14 @@ void moveServo(Servo &s, int ang1, int ang2, unsigned long durationMs, void (*on
 
     float t = (float)elapsed / durationMs;
     s.write(ang1 + (int)((ang2 - ang1) * t));
-    if (onTick) onTick();
+    ecgPlotTick();
     delay(10);
   }
   s.write(ang2);
 }
 
-void moveServo(Servo &s, int ang1, int ang2, unsigned long durationMs) {
-  moveServo(s, ang1, ang2, durationMs, nullptr);
+// One contraction + relaxation of one chamber. Takes 2 x moveMs.
+void servoBeat(Servo &s, unsigned long moveMs) {
+  moveServo(s, SERVO_REST, SERVO_CONTRACT, moveMs);
+  moveServo(s, SERVO_CONTRACT, SERVO_REST, moveMs);
 }

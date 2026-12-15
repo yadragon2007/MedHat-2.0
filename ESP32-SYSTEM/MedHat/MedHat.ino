@@ -26,7 +26,7 @@
 // ---------- Settings: edit these ----------
 const char *WIFI_SSID     = "your-network-name";
 const char *WIFI_PASSWORD = "REMOVED";
-const char *SERVER_HOST   = "192.168.100.9";   // IP of the PC running the server
+const char *SERVER_HOST   = "10.40.83.240";   // IP of the PC running the server
 const uint16_t SERVER_PORT = 3000;
 
 const bool ECG_SERIAL_PLOT = true;             // true: print each ECG sample (mV) for the Serial Plotter
