@@ -6,7 +6,7 @@ const int atriumServoPin = 18;
 const int ventricleServoPin = 19;
 
 const int GreenLED = 23;
-const int RedLED1 = 25;
+const int RedLED1 = 13;
 const int RedLED2 = 26;
 const int RedLED3 = 27;
 const int LEDs[4] = { GreenLED, RedLED1, RedLED2, RedLED3 };
@@ -23,7 +23,7 @@ bool lastState[4] = { HIGH, HIGH, HIGH, HIGH };
 
 
 const int bpmPotentiometerPin = 34;
-const int ecgSignalPin = 13;
+const int ecgSignalPin = 25;
 
 volatile bool modeChanged = false;  // set by pollButtons(), cleared by HeartMode()
 

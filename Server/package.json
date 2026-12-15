@@ -1,0 +1,13 @@
+{
+  "name": "medhat-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "socket.io relay: MedHat ESP32 -> website",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.4"
+  }
+}

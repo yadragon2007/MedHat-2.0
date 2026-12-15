@@ -1,10 +1,13 @@
-// ---------- ECG on ecgSignalPin (GPIO13): PWM -> RC filter -> 0-3.3 V ----------
+// ---------- ECG on ecgSignalPin (GPIO25): DAC1, real analog 0-3.3 V ----------
 // Uses currentMode and ecgSignalPin, which are defined in the main file.
 // The BPM comes from selectBpm() and reaches this file through ecgStartBeat().
-
-const int ECG_PWM_FREQ = 40000;                    // 40 kHz carrier for the RC filter
-const int ECG_PWM_RES  = 10;                       // duty 0..1023 -> 0..3.3 V after filtering
-const int ECG_MAX_DUTY = (1 << ECG_PWM_RES) - 1;
+// Every mode drives the DAC from ecgTask() below, so the waveform is sampled at
+// ~1 kHz no matter how long the mode's servo code blocks.
+//   mode 0  normal          -> ecgNormalSample()           (this file)
+//   mode 1  low pressure    -> lbEcgLevel()                (lowHeartPressure.ino)
+//   mode 2  V-fib           -> ecgVfibSample()             (this file)
+//   mode 3  heart block     -> hbEcgLevel()                (CompleteHeartBlock.ino)
+//   no mode selected        -> 0 V
 
 volatile int  ecgBpm = 70;                         // BPM chosen by selectBpm()
 volatile bool ecgBeatTrigger = false;              // set at the start of each servo beat
@@ -26,31 +29,56 @@ float ecgNormalSample(float t, float period) {
   v += ecgBump(t,  0.60f, rPos,           9.0f);         // R wave (tall spike, ~2.8 V)
   v += ecgBump(t, -0.12f, rPos + 18.0f,   9.0f);         // S wave
   v += ecgBump(t,  0.15f, 0.50f * period, 0.05f * period); // T wave (repolarization)
-  if (v < 0.0f) v = 0.0f;
-  if (v > 1.0f) v = 1.0f;
   return v;
 }
 
-void ecgWriteLevel(float level) {                        // level 0.0 .. 1.0
-  ledcWrite(ecgSignalPin, (uint32_t)(level * ECG_MAX_DUTY));
+// Ventricular fibrillation: fast, irregular waves (~4-7 Hz) with no P, QRS or T.
+// t = ms since the mode started. Returns 0.0 .. 1.0 around a 0.5 baseline.
+float ecgVfibSample(float t) {
+  float s = t / 1000.0f;
+  float amp = 0.18f + 0.08f * sinf(2.0f * PI * 0.4f * s);   // amplitude slowly waxes and wanes
+  float v = 0.5f;
+  v += amp * sinf(2.0f * PI * 5.3f * s);
+  v += 0.6f * amp * sinf(2.0f * PI * 6.9f * s + 1.3f);
+  v += 0.4f * amp * sinf(2.0f * PI * 4.1f * s + 0.7f);
+  return v;
+}
+
+void ecgWriteLevel(float level) {                        // level 0.0 .. 1.0 -> 0 .. 3.3 V
+  if (level < 0.0f) level = 0.0f;
+  if (level > 1.0f) level = 1.0f;
+  dacWrite(ecgSignalPin, (uint8_t)(level * 255.0f));
 }
 
 // Runs on its own task so moveServo()'s blocking loops and delay() can't distort it
 void ecgTask(void *param) {
   unsigned long beatStart = micros();
+  unsigned long modeStart = micros();
+  int lastMode = -2;
   for (;;) {
-    if (currentMode == 0) {                              // normal heartbeat mode only
-      if (ecgBeatTrigger) {
-        ecgBeatTrigger = false;
-        beatStart = micros();                            // restart in sync with the servos
-      }
-      float period  = 60000.0f / (float)ecgBpm;          // ms per beat
-      float elapsed = (micros() - beatStart) / 1000.0f;
-      if (elapsed > period) elapsed = period;            // sit on baseline until next beat
-      ecgWriteLevel(ecgNormalSample(elapsed, period));
-    } else {
-      ecgWriteLevel(0.0f);                               // flat 0 V in the other modes
+    int mode = currentMode;
+    if (mode != lastMode) {                              // mode switched: restart the clocks
+      lastMode = mode;
+      modeStart = micros();
       beatStart = micros();
+    }
+
+    switch (mode) {
+      case 0: {                                          // normal heartbeat
+        if (ecgBeatTrigger) {
+          ecgBeatTrigger = false;
+          beatStart = micros();                          // restart in sync with the servos
+        }
+        float period  = 60000.0f / (float)ecgBpm;        // ms per beat
+        float elapsed = (micros() - beatStart) / 1000.0f;
+        if (elapsed > period) elapsed = period;          // sit on baseline until next beat
+        ecgWriteLevel(ecgNormalSample(elapsed, period));
+        break;
+      }
+      case 1: ecgWriteLevel(lbEcgLevel()); break;        // low blood pressure
+      case 2: ecgWriteLevel(ecgVfibSample((micros() - modeStart) / 1000.0f)); break;
+      case 3: ecgWriteLevel(hbEcgLevel()); break;        // complete heart block
+      default: ecgWriteLevel(0.0f); break;               // no mode selected: flat 0 V
     }
     vTaskDelay(1);                                       // ~1 kHz sampling
   }
@@ -62,14 +90,8 @@ void ecgStartBeat(int bpm) {
   ecgBeatTrigger = true;
 }
 
-// Call once from setup(), AFTER the servos are attached
+// Call once from setup(). GPIO25 is DAC1: no PWM channel or RC filter needed.
 void ecgSetup() {
-#if ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcAttach(ecgSignalPin, ECG_PWM_FREQ, ECG_PWM_RES);   // core picks a free channel
-#else
-  const int ECG_PWM_CHANNEL = 4;                         // away from the servos' channels
-  ledcSetup(ECG_PWM_CHANNEL, ECG_PWM_FREQ, ECG_PWM_RES);
-  ledcAttachPin(ecgSignalPin, ECG_PWM_CHANNEL);
-#endif
+  dacWrite(ecgSignalPin, 0);
   xTaskCreatePinnedToCore(ecgTask, "ecgTask", 4096, NULL, 1, NULL, 0);
 }

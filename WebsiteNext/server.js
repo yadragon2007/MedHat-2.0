@@ -26,6 +26,7 @@ app.prepare().then(() => {
   io.on("connection", (socket) => {
     console.log(`connected: ${socket.id} (${socket.handshake.address})`);
     socket.on("ecg", (samples) => socket.broadcast.emit("data", samples));
+    socket.on("vitals", (v) => socket.broadcast.emit("vitals", v)); // pots: sweat, pressure, temp
     socket.on("disconnect", (reason) => console.log(`disconnected: ${socket.id} (${reason})`));
   });
 

@@ -11,9 +11,9 @@ const unsigned long HB_V_MOVE = 125;             // each way -> 250 ms contracti
 const unsigned long HB_ECG_INTERVAL = 5;
 
 bool hbInitialized = false;
-bool hbHasAtrial = false, hbHasVentricle = false;
+volatile bool hbHasAtrial = false, hbHasVentricle = false;  // volatile: read by ecgTask on core 0
 unsigned long hbNextAtrial = 0, hbNextVentricle = 0;
-unsigned long hbLastAtrial = 0, hbLastVentricle = 0;
+volatile unsigned long hbLastAtrial = 0, hbLastVentricle = 0;
 unsigned long hbLastEcg = 0;
 
 // 0 -> 1 -> 0 over [start, end), otherwise 0
@@ -23,12 +23,9 @@ float hbTriangle(unsigned long t, unsigned long start, unsigned long end) {
   return p < 0.5f ? p * 2 : 2 - p * 2;
 }
 
-// ECG sample for the Serial Plotter (also called from inside moveServo)
-void hbSampleEcg() {
-  unsigned long now = millis();
-  if (now - hbLastEcg < HB_ECG_INTERVAL) return;
-  hbLastEcg = now;
-
+// ECG value in ADC-style units (0..4095, baseline 2048). Also read by ecgTask()
+// in EcgSignals.ino, which writes it to the DAC on GPIO25.
+float hbEcgValue(unsigned long now) {
   float ecg = 2048;
 
   if (hbHasAtrial) {
@@ -39,8 +36,20 @@ void hbSampleEcg() {
     ecg -= 850 * hbTriangle(t, 15, 80);    // QRS
     ecg += 350 * hbTriangle(t, 180, 330);  // T wave
   }
+  return constrain(ecg, 0.0f, 4095.0f);
+}
 
-  Serial.println((int)constrain(ecg, 0.0f, 4095.0f));
+// Same value as a 0.0 .. 1.0 level for the DAC (called from ecgTask)
+float hbEcgLevel() {
+  return hbEcgValue(millis()) / 4095.0f;
+}
+
+// ECG sample for the Serial Plotter (also called from inside moveServo)
+void hbSampleEcg() {
+  unsigned long now = millis();
+  if (now - hbLastEcg < HB_ECG_INTERVAL) return;
+  hbLastEcg = now;
+  Serial.println((int)hbEcgValue(now));
 }
 
 // One smooth contraction + relaxation
