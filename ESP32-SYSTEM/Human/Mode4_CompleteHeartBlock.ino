@@ -51,10 +51,44 @@ void heartBlockHeart() {
 }
 
 // ---- ECG ----
+// Drawn to match the 3rd degree AV block reference strip:
+//   P waves: small and rounded, coming regularly at the atrial rate (pot),
+//   QRS: sharp narrow upright complex (small Q dip, tall R spike, small S dip),
+//   flat ST segment and a broad rounded T wave, at a slow regular 40 BPM.
+//   The two rhythms are independent, so the PR interval keeps changing:
+//   P waves march through the strip and sometimes land on the QRS or the T wave
+//   (then they simply add on top). There are more P waves than QRS complexes.
+// Same shape and voltage scale as Modes 2 and 3 (baseline 0.25 -> ~0.8 V, R peak ~2.8 V).
+
+const float HB_ECG_BASELINE = 0.25f;
+
+// One Gaussian bump, but exactly 0 outside +-4 sigma so the baseline stays flat
+static inline float hbBump(float t, float amp, float center, float sigma) {
+  float d = (t - center) / sigma;
+  if (d < -4.0f || d > 4.0f) return 0.0f;
+  return amp * expf(-0.5f * d * d);
+}
+
+// P wave. t = ms since the atrium started to contract (atrial servo takes 180 ms)
+float hbPWave(float t) {
+  return hbBump(t, 0.07f, 70.0f, 20.0f);          // ~80 ms wide, low and rounded
+}
+
+// QRS + T. t = ms since the ventricle started to contract
+float hbQrsT(float t) {
+  const float r = 30.0f;                          // R peak 30 ms after the ventricle starts
+  float v = 0.0f;
+  v += hbBump(t, -0.05f, r - 14.0f, 5.0f);        // Q: small dip
+  v += hbBump(t,  0.60f, r,          7.0f);       // R: tall narrow spike
+  v += hbBump(t, -0.12f, r + 14.0f, 5.0f);        // S: small dip back under the baseline
+  v += hbBump(t,  0.15f, r + 260.0f, 50.0f);      // T: broad rounded hump after a flat ST
+  return v;
+}
+
 float heartBlockEcg() {
   unsigned long now = millis();
-  float ecg = ECG_BASELINE;
-  if (hbHasAtrial)    ecg += ecgPWave(now - hbLastAtrial);
-  if (hbHasVentricle) ecg += ecgQrsT(now - hbLastVentricle);
-  return ecgToLevel(ecg);
+  float v = HB_ECG_BASELINE;
+  if (hbHasAtrial)    v += hbPWave((float)(now - hbLastAtrial));
+  if (hbHasVentricle) v += hbQrsT((float)(now - hbLastVentricle));  // no link to the P waves
+  return constrain(v, 0.0f, 1.0f);
 }

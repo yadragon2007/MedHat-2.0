@@ -1,24 +1,3 @@
-// ============================================================
-//  MedHat ESP32 (pacemaker side)
-//  For now: reads the REAL ECG coming from the Human ESP32 (GPIO25 DAC on the
-//  Human board -> summing node -> GPIO33 here) and streams it to the Node
-//  socket.io server, which forwards it to the website. Also reads the sweat,
-//  pressure and temperature pots and sends them on a separate "vitals" event.
-//  Pacing detection and pulses come in a later phase (see pacingUpdate()).
-//
-//  The server runs with allowEIO3 and this sketch connects with EIO=3: the
-//  library's EIO=4 handshake ("2probe") is rejected by socket.io v4 servers.
-//
-//  Libraries (Arduino IDE > Library Manager):
-//    - "WebSockets" by Markus Sattler (2.4.0 or newer)
-//
-//  socket.io events sent:
-//    "ecg"    [ {"t":<ms>,"ecg":<mV at GPIO33>}, ... 10 samples ]   25 events/s
-//    "vitals" {"t":<ms>,"sweat":<0-4095>,"pressure":<0-4095>,"temp":<0-4095>}  2 events/s
-//
-//  Educational simulation only. This is not a medical device.
-// ============================================================
-
 #include <WiFi.h>
 #include <WebSocketsClient.h>
 #include <SocketIOclient.h>
@@ -52,7 +31,7 @@ const uint8_t PACE_IDLE_DAC = 0;  // steady level on the pace output while not p
 // ---------- ECG sampling ----------
 const uint32_t ECG_SAMPLE_MS = 4;     // 250 Hz
 const int      ECG_BATCH     = 10;    // 10 samples per "ecg" event -> 25 events/s
-const unsigned long VITALS_MS = 500;  // "vitals" every 0.5 s
+const unsigned long VITALS_MS = 200;  // "vitals" every 0.2 s (5 per second)
 
 struct EcgSample {
   uint32_t t;     // ms, = sample number * 4 (evenly spaced, no jitter)
@@ -159,19 +138,20 @@ void ecgStreamUpdate() {
   }
 }
 
-// ---------- Vitals: the 3 pots, raw 0-4095, on their own event ----------
+// ---------- Vitals: the 3 pots in real units (see Parameters.ino), on their own event ----------
+//   event "vitals", payload: {"t":<ms>,"sweat":<%>,"pressure":<mmHg>,"temp":<degC>}
 void vitalsUpdate() {
   static unsigned long lastSend = 0;
   if (millis() - lastSend < VITALS_MS) return;
   lastSend = millis();
 
-  int sweat    = analogRead(sweatPot);
-  int pressure = analogRead(pressurePot);
-  int temp     = analogRead(tempPot);
+  float sweat    = readSweat();         //   0 .. 100 %
+  float pressure = readPressure();      //  60 .. 200 mmHg
+  float temp     = readTemperature();   //  35 .. 42 degC
 
   char msg[120];
   int len = snprintf(msg, sizeof(msg),
-                     "[\"vitals\",{\"t\":%lu,\"sweat\":%d,\"pressure\":%d,\"temp\":%d}]",
+                     "[\"vitals\",{\"t\":%lu,\"sweat\":%.0f,\"pressure\":%.0f,\"temp\":%.1f}]",
                      millis(), sweat, pressure, temp);
   if (socketOnline()) socketIO.sendEVENT(msg, len);
 }

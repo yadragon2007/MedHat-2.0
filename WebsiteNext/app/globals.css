@@ -74,3 +74,13 @@ main {
   main { grid-template-columns: 1fr; }
 }
 main { grid-template-columns: 1fr; }
+
+/* live pot values (temperature, pressure, sweat) */
+.vitals { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vital.stale .value { color: var(--muted); }
+.meter { height: 8px; margin-top: 10px; border-radius: 4px; background: var(--grid); overflow: hidden; }
+.meter-fill { height: 100%; background: #b03060; transition: width .2s linear; }
+.sub.range { display: flex; justify-content: space-between; margin-top: 4px; }
+@media (max-width: 760px) {
+  .vitals { grid-template-columns: 1fr; }
+}

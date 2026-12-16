@@ -62,10 +62,42 @@ void sickSinusHeart() {
 }
 
 // ---- ECG ----
+// Drawn to match a real sinus arrest / sinus exit block strip:
+//   small rounded P wave, then a short flat PR segment,
+//   a sharp narrow upright QRS (small Q dip, tall R spike, small S dip),
+//   a flat ST segment and a broad rounded T wave,
+//   then a dead flat baseline until the next beat (and during the pause: no P, no QRS).
+// Same voltage scale as Mode 1 (baseline 0.25 -> ~0.8 V, R peak ~2.8 V).
+
+const float SS_ECG_BASELINE = 0.25f;
+
+// One Gaussian bump, but exactly 0 outside +-4 sigma so the baseline stays flat
+static inline float ssBump(float t, float amp, float center, float sigma) {
+  float d = (t - center) / sigma;
+  if (d < -4.0f || d > 4.0f) return 0.0f;
+  return amp * expf(-0.5f * d * d);
+}
+
+// P wave. t = ms since the atrium started to contract (atrial servo takes 180 ms)
+float ssPWave(float t) {
+  return ssBump(t, 0.07f, 70.0f, 20.0f);          // ~80 ms wide, low and rounded
+}
+
+// QRS + T. t = ms since the ventricle started to contract
+float ssQrsT(float t) {
+  const float r = 30.0f;                          // R peak 30 ms after the ventricle starts
+  float v = 0.0f;
+  v += ssBump(t, -0.05f, r - 14.0f, 5.0f);        // Q: small dip
+  v += ssBump(t,  0.60f, r,          7.0f);       // R: tall narrow spike
+  v += ssBump(t, -0.12f, r + 14.0f, 5.0f);        // S: small dip back under the baseline
+  v += ssBump(t,  0.13f, r + 260.0f, 45.0f);      // T: broad rounded hump after a flat ST
+  return v;
+}
+
 float sickSinusEcg() {
   unsigned long now = millis();
-  float ecg = ECG_BASELINE;
-  if (ssHasAtrial)    ecg += ecgPWave(now - ssLastAtrial);
-  if (ssHasVentricle) ecg += ecgQrsT(now - ssLastVentricle);
-  return ecgToLevel(ecg);
+  float v = SS_ECG_BASELINE;
+  if (ssHasAtrial)    v += ssPWave((float)(now - ssLastAtrial));
+  if (ssHasVentricle) v += ssQrsT((float)(now - ssLastVentricle));
+  return constrain(v, 0.0f, 1.0f);
 }
