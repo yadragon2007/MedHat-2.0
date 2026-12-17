@@ -79,7 +79,7 @@ Read the ECG on GPIO33 (ADC1, ~250 Hz) and detect:
 - Optional on/off button (GPIO17) to show the heart with and without the pacemaker.
 
 ### 5.4 Vitals
-Three pots: sweat (GPIO34), pressure (GPIO35), temperature (GPIO32), sent as simulated vitals.
+Three MedHat pots: sweat (GPIO32), pressure (GPIO35), temperature (GPIO34), sent as simulated vitals.
 
 ## 6. Data and website
 

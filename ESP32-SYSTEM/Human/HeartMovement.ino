@@ -36,3 +36,15 @@ void servoBeat(Servo &s, unsigned long moveMs) {
   moveServo(s, SERVO_REST, SERVO_CONTRACT, moveMs);
   moveServo(s, SERVO_CONTRACT, SERVO_REST, moveMs);
 }
+
+// Wait durationMs without freezing the buttons or the Serial Plotter.
+// Used between the atrial and the ventricular contraction (the PR interval).
+void heartWait(unsigned long durationMs) {
+  unsigned long start = millis();
+  while (millis() - start < durationMs) {
+    pollButtons();
+    if (modeChanged) return;
+    ecgPlotTick();
+    delay(1);
+  }
+}

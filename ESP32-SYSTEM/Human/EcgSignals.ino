@@ -18,30 +18,87 @@ static inline float ecgBump(float t, float amp, float center, float sigma) {
   return amp * expf(-0.5f * d * d);
 }
 
-// 0 -> 1 -> 0 over [start, end), otherwise 0
-float ecgTriangle(unsigned long t, unsigned long start, unsigned long end) {
-  if (t < start || t >= end) return 0.0f;
-  float p = (float)(t - start) / (end - start);
-  return p < 0.5f ? p * 2 : 2 - p * 2;
+// Same bump, but exactly 0 outside +-4 sigma so the baseline between beats stays flat
+static inline float ecgFlatBump(float t, float amp, float center, float sigma) {
+  float d = (t - center) / sigma;
+  if (d < -4.0f || d > 4.0f) return 0.0f;
+  return amp * expf(-0.5f * d * d);
 }
 
-// ECG in ADC-style units (0..4095, baseline 2048) used by modes 2, 3 and 4.
-const float ECG_BASELINE = 2048;
+// All modes share one voltage scale: baseline 0.25 (~0.8 V), R peak ~0.85 (~2.8 V).
+const float ECG_BASELINE_LEVEL = 0.25f;
 
-// P wave. t = ms since the atrium started to contract
-float ecgPWave(unsigned long t) {
-  return 260 * ecgTriangle(t, 70, 160);
+// QT interval (ms, QRS onset -> end of T) for a given RR interval, Bazett: QT = QTc x sqrt(RR in s)
+float ecgQtMs(float qtcMs, float rrMs) {
+  float qt = qtcMs * sqrtf(rrMs / 1000.0f);
+  return constrain(qt, 280.0f, 560.0f);
 }
 
-// QRS + T wave. t = ms since the ventricle started to contract
-float ecgQrsT(unsigned long t) {
-  return -850 * ecgTriangle(t, 15, 80)     // QRS
-         + 350 * ecgTriangle(t, 180, 330);  // T wave
+// Normal P wave (~100 ms, small and rounded). t = ms since P onset
+float ecgNormalP(float t) {
+  return ecgFlatBump(t, 0.08f, 50.0f, 15.0f);
 }
 
-// ADC-style units -> 0.0 .. 1.0 DAC level
-float ecgToLevel(float ecg) {
-  return constrain(ecg, 0.0f, 4095.0f) / 4095.0f;
+// Narrow QRS + T (supraventricular / junctional beat). t = ms since QRS onset.
+//   QRS ~80 ms: small Q dip, tall narrow R, small S dip; flat ST; broad rounded T ending at QT.
+float ecgNarrowQrsT(float t, float qtMs) {
+  if (t < -10.0f) return 0.0f;
+  float v = 0.0f;
+  v += ecgFlatBump(t, -0.05f, 10.0f, 5.0f);              // Q
+  v += ecgFlatBump(t,  0.60f, 25.0f, 7.0f);              // R
+  v += ecgFlatBump(t, -0.12f, 40.0f, 5.0f);              // S
+  v += ecgFlatBump(t,  0.14f, qtMs - 110.0f, 40.0f);     // T (peak ~110 ms before the end of QT)
+  return v;
+}
+
+// EcgBeat (one P wave + maybe a QRS) is declared in Human.ino so every file can use it.
+// Start a new beat: the current one becomes the previous one (its T wave can
+// still be running), then the new one is filled in. valid is cleared while the
+// fields change so the ECG task on the other core never reads half a beat.
+void ecgPublishPacedBeat(volatile EcgBeat &cur, volatile EcgBeat &prev,
+                         unsigned long pMs, uint16_t prMs, uint16_t qtMs, bool conducted, uint8_t pace) {
+  prev.valid = false;
+  prev.pMs = cur.pMs;
+  prev.prMs = cur.prMs;
+  prev.qtMs = cur.qtMs;
+  prev.conducted = cur.conducted;
+  prev.pace = cur.pace;
+  prev.valid = cur.valid;
+
+  cur.valid = false;
+  cur.pMs = pMs;
+  cur.prMs = prMs;
+  cur.qtMs = qtMs;
+  cur.conducted = conducted;
+  cur.pace = pace;
+  cur.valid = true;
+}
+
+// Own (not paced) beat
+void ecgPublishBeat(volatile EcgBeat &cur, volatile EcgBeat &prev,
+                    unsigned long pMs, uint16_t prMs, uint16_t qtMs, bool conducted) {
+  ecgPublishPacedBeat(cur, prev, pMs, prMs, qtMs, conducted, ECG_PACE_NONE);
+}
+
+// Wide QRS + T of a beat paced from the right ventricle (LBBB-like, ~150 ms),
+// the T wave points the other way. t = ms since the ventricular pace.
+float ecgPacedQrsT(float t, float qtMs) {
+  if (t < 0.0f) return 0.0f;
+  float v = 0.0f;
+  v += ecgFlatBump(t,  0.40f,  55.0f, 22.0f);            // broad R
+  v += ecgFlatBump(t,  0.12f, 100.0f, 18.0f);            // notch / slurred end
+  v += ecgFlatBump(t, -0.08f, 140.0f, 12.0f);            // small S
+  v += ecgFlatBump(t, -0.13f, qtMs - 110.0f, 45.0f);     // discordant T
+  return v;
+}
+
+// Level contributed by one beat at time now (0 if it has not started / is over)
+float ecgBeatLevel(const volatile EcgBeat &b, unsigned long now, float (*pWave)(float)) {
+  if (!b.valid || (long)(now - b.pMs) < 0) return 0.0f;
+  float t = (float)(now - b.pMs);
+  float v = pWave(t);
+  if (b.conducted) v += ecgNarrowQrsT(t - b.prMs, b.qtMs);
+  return v;
 }
 
 // ---- Output ----

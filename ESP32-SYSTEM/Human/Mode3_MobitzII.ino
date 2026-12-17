@@ -1,30 +1,49 @@
 // ===================== Mode 3: Mobitz II (2nd degree AV block) =====================
 // Button 3, red LED 2.
-// The atrium beats regularly (rate from the pot). The ventricle follows each
-// atrial beat with a fixed delay, but every few beats the signal is blocked:
-// the atrium contracts and the ventricle does not. On the ECG that is a P wave
-// with no QRS after it.
-// MB_CONDUCTED_BEATS = 2 -> 3:2 block (3 P waves, 2 QRS)
-// MB_CONDUCTED_BEATS = 3 -> 4:3 block (4 P waves, 3 QRS)
-// A pacemaker set to this mode (VVI/DDD) should pace the dropped ventricular beat.
+// Matches the case study (mode3-ecg/CaseStudy_Mobitz_type_II.pdf, Chemello et al. 2010):
+//   * Intermittent Mobitz type II AV block on top of a 1st degree AV block, PR 250 ms.
+//   * Figure 1: the first beat is a conducted sinus beat (long PR), then the baseline
+//     is 2:1 conduction: every second P wave is blocked (P with no QRS after it).
+//     On that strip the P rate is ~96 BPM, so the ventricle beats at ~48 BPM.
+//   * Mobitz II, not Wenckebach: the PR stays 250 ms on every conducted beat,
+//     before and after a dropped one. It never gets longer.
+//   * Narrow QRS.
+// The cycle repeats: a short run of 1:1 conduction, then a long run of 2:1 block.
+// The pot sets the sinus (P wave) rate, limited to 60 .. 110 BPM so a conducted
+// beat (PR + ventricle contraction) always fits before the next P.
+// A pacemaker for this case (DDD, lower rate 60) should pace the dropped ventricular beats.
 
-const int MB_CONDUCTED_BEATS = 2;
+const int MB_CONDUCTED_RUN = 3;              // P waves conducted 1:1 in a row
+const int MB_BLOCKED_RUN = 12;               // then this many P waves at 2:1 (6 blocked)
+const int MB_MIN_BPM = 60;
+const int MB_MAX_BPM = 110;
 
-const unsigned long MB_A_MOVE = 90;           // each way -> 180 ms atrial contraction
-const unsigned long MB_V_MOVE = 125;          // each way -> 250 ms ventricular contraction
+const uint16_t MB_PR_MS = 250;               // fixed PR, 1st degree AV block
+const float MB_QTC_MS = 440.0f;
 
+const unsigned long MB_A_MOVE = 90;          // each way -> 180 ms atrial contraction
+const unsigned long MB_V_MOVE = 125;         // each way -> 250 ms ventricular contraction
+
+// Rhythm state (main loop only)
 bool mbInitialized = false;
-unsigned long mbNextAtrial = 0;
-int mbConducted = 0;                          // conducted beats since the last dropped one
+unsigned long mbNextAtrial = 0;              // scheduled millis() of the next P wave
+unsigned long mbLastConducted = 0;           // millis() of the last conducted P (for the RR -> QT)
+int mbPos = 0;                               // position in the 1:1 + 2:1 cycle
 
-// Shared with the ECG task (core 0)
-volatile bool mbHasAtrial = false, mbHasVentricle = false;
-volatile unsigned long mbLastAtrial = 0, mbLastVentricle = 0;
+// Shared with the ECG task (core 0): the current and the previous P wave
+volatile EcgBeat mbBeat = { 0, 0, 0, false, false, ECG_PACE_NONE };
+volatile EcgBeat mbPrevBeat = { 0, 0, 0, false, false, ECG_PACE_NONE };
 
 void mobitzReset() {
   mbInitialized = false;
-  mbHasAtrial = false;
-  mbHasVentricle = false;
+  mbBeat.valid = false;
+  mbPrevBeat.valid = false;
+}
+
+// Is P wave number pos of the cycle conducted?
+bool mbIsConducted(int pos) {
+  if (pos < MB_CONDUCTED_RUN) return true;              // 1:1 run
+  return ((pos - MB_CONDUCTED_RUN) % 2) == 1;           // 2:1: blocked, conducted, blocked, ...
 }
 
 // ---- Servos ----
@@ -32,67 +51,40 @@ void mobitzHeart() {
   if (!mbInitialized) {
     mbInitialized = true;
     mbNextAtrial = millis();
-    mbConducted = 0;
+    mbLastConducted = mbNextAtrial - 60000UL / 96;
+    mbPos = 0;
   }
 
-  if ((long)(millis() - mbNextAtrial) < 0) return;  // wait for the next atrial beat
+  if ((long)(millis() - mbNextAtrial) < 0) return;  // wait for the next P wave
 
-  int bpm = selectBpm();
-  mbLastAtrial = millis();
-  mbHasAtrial = true;
-  mbNextAtrial = mbLastAtrial + 60000UL / bpm;
+  int bpm = constrain(selectBpm(), MB_MIN_BPM, MB_MAX_BPM);
+  unsigned long pAt = mbNextAtrial;
+  bool conducted = mbIsConducted(mbPos);
+  mbPos = (mbPos + 1) % (MB_CONDUCTED_RUN + MB_BLOCKED_RUN);
+
+  unsigned long rr = pAt - mbLastConducted;
+  if (conducted) mbLastConducted = pAt;
+  ecgPublishBeat(mbBeat, mbPrevBeat, pAt, MB_PR_MS,
+                 (uint16_t)ecgQtMs(MB_QTC_MS, (float)rr), conducted);
+  mbNextAtrial = pAt + 60000UL / bpm;
+
   servoBeat(atriumServo, MB_A_MOVE);
+  if (modeChanged || !conducted) return;           // blocked: P wave, no ventricular beat
+
+  long wait = (long)(pAt + MB_PR_MS) - (long)millis();
+  if (wait > 0) heartWait(wait);                   // rest of the 250 ms PR interval
   if (modeChanged) return;
-
-  if (mbConducted >= MB_CONDUCTED_BEATS) {          // blocked: P wave with no QRS
-    mbConducted = 0;
-    return;
-  }
-  mbConducted++;
-
-  mbLastVentricle = millis();
-  mbHasVentricle = true;
   servoBeat(ventricleServo, MB_V_MOVE);
 }
 
 // ---- ECG ----
-// Drawn to match the Mobitz II reference strip:
-//   conducted beat: small rounded P, short flat PR segment (the same every beat),
-//   sharp narrow upright QRS (small Q dip, tall R spike, small S dip),
-//   flat ST segment and a broad rounded T wave;
-//   dropped beat: the P wave comes on time but nothing follows it, the line stays flat
-//   until the next P. So the rhythm is irregular and there are more P waves than QRS.
-// Same shape and voltage scale as Mode 2 (baseline 0.25 -> ~0.8 V, R peak ~2.8 V).
-
-const float MB_ECG_BASELINE = 0.25f;
-
-// One Gaussian bump, but exactly 0 outside +-4 sigma so the baseline stays flat
-static inline float mbBump(float t, float amp, float center, float sigma) {
-  float d = (t - center) / sigma;
-  if (d < -4.0f || d > 4.0f) return 0.0f;
-  return amp * expf(-0.5f * d * d);
-}
-
-// P wave. t = ms since the atrium started to contract (atrial servo takes 180 ms)
-float mbPWave(float t) {
-  return mbBump(t, 0.07f, 70.0f, 20.0f);          // ~80 ms wide, low and rounded
-}
-
-// QRS + T. t = ms since the ventricle started to contract
-float mbQrsT(float t) {
-  const float r = 30.0f;                          // R peak 30 ms after the ventricle starts
-  float v = 0.0f;
-  v += mbBump(t, -0.05f, r - 14.0f, 5.0f);        // Q: small dip
-  v += mbBump(t,  0.60f, r,          7.0f);       // R: tall narrow spike
-  v += mbBump(t, -0.12f, r + 14.0f, 5.0f);        // S: small dip back under the baseline
-  v += mbBump(t,  0.15f, r + 240.0f, 45.0f);      // T: broad rounded hump after a flat ST
-  return v;
-}
-
+// Normal P wave on time every beat; narrow QRS + T only on conducted beats, always
+// 250 ms after the P. A blocked P is a lone P wave (it can land on the end of the
+// previous T wave, as on the case strip). There are more P waves than QRS complexes.
 float mobitzEcg() {
   unsigned long now = millis();
-  float v = MB_ECG_BASELINE;
-  if (mbHasAtrial)    v += mbPWave((float)(now - mbLastAtrial));
-  if (mbHasVentricle) v += mbQrsT((float)(now - mbLastVentricle));  // stays 0 after a dropped beat
+  float v = ECG_BASELINE_LEVEL;
+  v += ecgBeatLevel(mbPrevBeat, now, ecgNormalP);
+  v += ecgBeatLevel(mbBeat, now, ecgNormalP);
   return constrain(v, 0.0f, 1.0f);
 }

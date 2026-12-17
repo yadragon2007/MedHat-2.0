@@ -23,10 +23,24 @@ app.prepare().then(() => {
     allowEIO3: true,
   });
 
+  // Selected heart case (0 normal, 1 sick sinus, 2 Mobitz II, 3 complete heart block).
+  // A page picks it with "setMode"; everyone (pages + MedHat ESP32) gets "mode".
+  let currentMode = null;
+
   io.on("connection", (socket) => {
     console.log(`connected: ${socket.id} (${socket.handshake.address})`);
+    socket.emit("mode", { mode: currentMode }); // late joiners see the current case
+    socket.on("setMode", (m) => {
+      const id = Number(m && typeof m === "object" ? m.mode : m);
+      if (!Number.isInteger(id) || id < 0 || id > 3) return;
+      currentMode = id;
+      console.log(`mode -> ${id}`);
+      io.emit("mode", { mode: id });
+    });
     socket.on("ecg", (samples) => socket.broadcast.emit("data", samples));
     socket.on("vitals", (v) => socket.broadcast.emit("vitals", v)); // pots: sweat, pressure, temp
+    socket.on("pace", (e) => socket.broadcast.emit("pace", e)); // pacemaker events: AP/VP pulses, AS/VS, MD
+    socket.on("pacer", (p) => socket.broadcast.emit("pacer", p)); // pacemaker status, once a second
     socket.on("disconnect", (reason) => console.log(`disconnected: ${socket.id} (${reason})`));
   });
 

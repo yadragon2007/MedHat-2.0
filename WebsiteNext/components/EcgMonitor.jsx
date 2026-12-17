@@ -4,38 +4,148 @@ import { useEffect, useRef, useState } from "react";
 import { Chart, LineController, LineElement, PointElement, LinearScale } from "chart.js";
 import { io } from "socket.io-client";
 import { createBeatDetector } from "./bpm";
+import { MODES, modeById, createDemoHeart } from "./modes";
+import { RATE_RESPONSE, ALARM_LIMITS, activeAlarms } from "./rateResponse";
 
 Chart.register(LineController, LineElement, PointElement, LinearScale);
 
 const CONFIG = {
   dataEvent: "data", // event the server emits with samples ({t, ecg, hr?} or an array of them)
-  windowSeconds: 6, // history shown
   maxFps: 30, // redraw rate limit
   color: "#b03060",
+  yAxisWidth: 48, // same y axis width on both graphs, so their time axes line up
 };
 
-// Demo-only ECG: same Gaussian-bump PQRST as the ESP32 (t, rr in seconds).
-// The demo loop scales it to MedHat-like millivolts (baseline ~500 mV).
-const gauss = (t, amp, c, w) => amp * Math.exp(-0.5 * ((t - c) / w) ** 2);
-const demoEcg = (t, rr) => {
-  const qt = 0.4 * Math.sqrt(rr);
-  return (
-    gauss(t, 0.15, 0.09, 0.022) + gauss(t, -0.1, 0.222, 0.008) +
-    gauss(t, 1.2, 0.25, 0.01) + gauss(t, -0.25, 0.278, 0.009) +
-    gauss(t, 0.3, 0.25 + 0.7 * qt, 0.1 * qt)
-  );
+// ECG paper, like a real 12-lead printout:
+//   speed 25 mm/s  -> 1 small square (1 mm) = 0.04 s, 1 large square (5 mm) = 0.20 s, 25 mm = 1 s
+//   gain 10 mm/mV  -> 1 small square = 0.1 mV, 1 large square = 0.5 mV
+// The scale is fixed: it never zooms to fit the signal. Squares are always square on screen:
+// the graph height follows the width, and the time window is a whole number of seconds.
+//
+// Voltage: MedHat sends the ECG pin voltage in ESP32 millivolts (0..3300, "counts" below).
+// The Human ESP32 draws its ECG at baseline ~825 counts (0.25 x 3.3 V) with the R peak
+// ~1980 counts above it, plus P ~260 and T ~460 counts. With 1500 counts = 1 mV that is
+// R ~1.3 mV, P ~0.18 mV and T ~0.3 mV, which are normal adult limb-lead sizes.
+// Change countsPerMv / baselineCounts here if the hardware changes.
+const PAPER = {
+  mmPerS: 25,
+  mmPerMv: 10,
+  countsPerMv: 1500, // ESP32 mV at the ECG pin for 1 mV on the paper
+  baselineCounts: 825, // flat line (0 mV) of the Human ECG in ESP32 mV
+  minMv: -0.5, // fixed y range of the ECG graph: -0.5 .. +2.0 mV (25 mm, 5 large squares)
+  maxMv: 2.0,
+  targetPxPerMm: 8, // ~size of 1 mm on screen; the exact value is fitted to the width
+  minWindowS: 2,
+  maxWindowS: 10,
 };
+const ecgMv = (counts) => (counts - PAPER.baselineCounts) / PAPER.countsPerMv;
 
-// Live pot values from the ESP32 ("vitals" event). Ranges match Parameters.ino.
-const VITALS = [
-  { key: "temp", title: "Temperature", unit: "°C", min: 35, max: 42, decimals: 1 },
-  { key: "pressure", title: "Blood pressure", unit: "mmHg", min: 60, max: 200, decimals: 0 },
-  { key: "sweat", title: "Sweat", unit: "%", min: 0, max: 100, decimals: 0 },
-];
-const STALE_MS = 2000; // no "vitals" for this long -> values shown as stale
+// Pacemaker pulse graph: only the pacing pulses MedHat fires ("pace" events AP / VP),
+// one lane per chamber, on the same time axis and paper as the ECG. Y units are mm.
+// Each pulse is drawn as one thin vertical line at its exact time (the real pulse is
+// only 8 ms, under a quarter of a small square). Lane baselines sit on large-square
+// lines (5 and 10 mm) and pulse tops on small-square lines (9 and 14 mm).
+const PULSE = {
+  lanes: [
+    { ev: "AP", label: "A", name: "Atrial pace", base: 10, color: "#2563a6" },
+    { ev: "VP", label: "V", name: "Ventricular pace", base: 5, color: "#d0661b" },
+  ],
+  height: 4, // pulse height: 4 mm (4 small squares)
+  lineWidth: 2, // px
+  mmTall: 15, // graph height: 15 mm (3 large squares)
+  staleMs: 2500, // no "pacer" status for this long -> pacemaker shown as off
+};
 
 const cssVar = (name) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+// Draws the ECG paper grid behind the traces. Lines are anchored to the window,
+// so the time labels (whole seconds) fall on large-square lines.
+// options: { xMinor, yMinor (data units of 1 mm), colors: {paper, minor, major} }
+const paperGridPlugin = {
+  id: "paperGrid",
+  beforeDatasetsDraw(chart, _args, opts) {
+    const { ctx, chartArea: a, scales } = chart;
+    if (!a || !opts || !opts.colors) return;
+    const { x, y } = scales;
+    ctx.save();
+    ctx.fillStyle = opts.colors.paper;
+    ctx.fillRect(a.left, a.top, a.right - a.left, a.bottom - a.top);
+    const lines = (major) => {
+      ctx.beginPath();
+      // vertical (time): every 1 mm from the left edge, every 5th is a large square
+      const nx = Math.round((x.max - x.min) / opts.xMinor);
+      for (let k = 0; k <= nx; k++) {
+        if ((k % 5 === 0) !== major) continue;
+        const px = Math.round(x.getPixelForValue(x.min + k * opts.xMinor)) + 0.5;
+        ctx.moveTo(px, a.top);
+        ctx.lineTo(px, a.bottom);
+      }
+      // horizontal (voltage): every 1 mm from the bottom, every 5th is a large square
+      const ny = Math.round((y.max - y.min) / opts.yMinor);
+      for (let k = 0; k <= ny; k++) {
+        if ((k % 5 === 0) !== major) continue;
+        const py = Math.round(y.getPixelForValue(y.min + k * opts.yMinor)) + 0.5;
+        ctx.moveTo(a.left, py);
+        ctx.lineTo(a.right, py);
+      }
+      ctx.strokeStyle = major ? opts.colors.major : opts.colors.minor;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    };
+    lines(false);
+    lines(true);
+    ctx.restore();
+  },
+};
+Chart.register(paperGridPlugin);
+
+const paperColors = () => ({
+  paper: cssVar("--ecg-paper"),
+  minor: cssVar("--ecg-minor"),
+  major: cssVar("--ecg-major"),
+});
+
+// Plot width in px from the box's current CSS width (the y axis and padding don't
+// change with width), so this is right even before Chart.js has resized the canvas.
+const plotWidth = (chart) => {
+  const a = chart.chartArea;
+  if (!a) return 0;
+  return chart.canvas.parentNode.clientWidth - (chart.width - (a.right - a.left));
+};
+
+// Size a chart's box so that 1 mm is the same number of pixels across and up.
+// mmTall: graph height in mm.
+const fitPaper = (chart, mmTall, windowS) => {
+  const a = chart.chartArea;
+  const box = chart.canvas.parentNode;
+  if (!a || !box) return;
+  const pxPerMm = plotWidth(chart) / (windowS * PAPER.mmPerS);
+  const axesPx = chart.height - (a.bottom - a.top); // x axis labels under the plot
+  const h = Math.round(mmTall * pxPerMm + axesPx) + "px";
+  if (box.style.height !== h) {
+    box.style.height = h;
+    chart.resize();
+  }
+};
+
+// Time window (whole seconds) that gives ~targetPxPerMm for this plot width
+const windowFor = (chart) => {
+  if (!chart.chartArea) return 6;
+  const s = Math.round(plotWidth(chart) / (PAPER.targetPxPerMm * PAPER.mmPerS));
+  return Math.min(PAPER.maxWindowS, Math.max(PAPER.minWindowS, s));
+};
+
+// Demo-only ECG (?demo): one generator per heart case, see modes.js.
+// The demo loop scales it to the same counts the hardware sends (see PAPER).
+
+// Live pot values from the ESP32 ("vitals" event). Ranges match Parameters.ino.
+const VITALS = [
+  { key: "temp", title: "Temperature", unit: "°C", min: 35, max: 40.5, decimals: 1 },
+  { key: "pressure", title: "Blood pressure", unit: "mmHg", min: 70, max: 180, decimals: 0 },
+  { key: "sweat", title: "Sweat", unit: "%", min: 0, max: 100, decimals: 0 },
+];
+const STALE_MS = 2000; // no "vitals" for this long -> values shown as stale
 
 export default function EcgMonitor() {
   // Live data lives in refs, not React state, so 100+ samples per second
@@ -48,12 +158,24 @@ export default function EcgMonitor() {
   const pausedRef = useRef(false);
   const dirtyRef = useRef(false);
   const beatsRef = useRef(null); // R-peak detector -> BPM = 60 / RR (see bpm.js)
+  const socketRef = useRef(null);
+  const demoHeartRef = useRef(null); // ?demo only: ECG generator for the selected case
+  const pulseCanvasRef = useRef(null);
+  const pulseChartRef = useRef(null);
+  const pulsesRef = useRef([]); // [{x, ev}] pacing pulses (AP / VP) in graph seconds
+  const onPaceRef = useRef(null); // ?demo: lets a new demo heart report its pulses
+  const windowRef = useRef(6); // seconds shown: whole seconds, fitted to the screen width (see PAPER)
+  const hrRef = useRef(null); // latest heart rate from the ECG (number or null), for the alarms
+  const vitalsRef = useRef(null); // latest pot values, read by the ?demo pacemaker (rate response)
 
   const [paused, setPaused] = useState(false);
   const [status, setStatus] = useState({ state: "", text: "Connecting…" });
   const [theme, setTheme] = useState("light");
   const [vitals, setVitals] = useState(null); // {temp, pressure, sweat, at}
   const [stale, setStale] = useState(true);
+  const [modeId, setModeId] = useState(null); // selected heart case (MODES id), shared via the server
+  const [pacer, setPacer] = useState(null); // "pacer" status: {mode, apPct, vpPct, d, sensor, rate, ..., at}
+  const [hr, setHr] = useState(null); // heart rate for the alarms, updated twice a second
 
   /* ---------- dark / light mode ---------- */
   useEffect(() => {
@@ -73,14 +195,15 @@ export default function EcgMonitor() {
     } catch {
       /* ignore */
     }
-    const chart = chartRef.current;
-    if (!chart) return;
-    const s = chart.options.scales;
-    s.x.ticks.color = cssVar("--muted");
-    s.x.border.color = cssVar("--line");
-    s.y.ticks.color = cssVar("--muted");
-    s.y.grid.color = cssVar("--grid");
-    chart.update("none");
+    for (const chart of [chartRef.current, pulseChartRef.current]) {
+      if (!chart) continue;
+      const s = chart.options.scales;
+      s.x.ticks.color = cssVar("--muted");
+      s.x.border.color = cssVar("--line");
+      s.y.ticks.color = cssVar("--muted");
+      chart.options.plugins.paperGrid.colors = paperColors();
+      chart.update("none");
+    }
   }, [theme]);
 
   /* ---------- chart, socket.io (or ?demo), drawing loop ---------- */
@@ -96,6 +219,26 @@ export default function EcgMonitor() {
       shownBpm = text;
       if (valueRef.current) valueRef.current.textContent = text;
     };
+    // Time axis shared by both graphs: fixed window ending now, labels every second
+    // (= every 5 large squares), e.g. -3s ... 0s
+    const timeAxis = () => ({
+      type: "linear",
+      min: -windowRef.current,
+      max: 0,
+      afterBuildTicks: (axis) => {
+        const ticks = [];
+        for (let k = windowRef.current; k >= 0; k--) ticks.push({ value: axis.max - k });
+        axis.ticks = ticks;
+      },
+      ticks: {
+        color: cssVar("--muted"),
+        maxRotation: 0,
+        callback: (v, i, all) => Math.round(v - all[all.length - 1].value) + "s",
+      },
+      grid: { display: false },
+      border: { color: cssVar("--line") },
+    });
+
     const chart = new Chart(canvasRef.current, {
       type: "line",
       data: {
@@ -110,39 +253,133 @@ export default function EcgMonitor() {
         animation: false,
         maintainAspectRatio: false,
         scales: {
-          x: {
-            type: "linear",
+          x: timeAxis(),
+          y: {
+            // Fixed voltage axis (no auto-scaling): labels every large square (0.5 mV)
+            afterFit: (axis) => { axis.width = CONFIG.yAxisWidth; },
+            min: PAPER.minMv,
+            max: PAPER.maxMv,
+            afterBuildTicks: (axis) => {
+              const ticks = [];
+              for (let v = PAPER.minMv; v <= PAPER.maxMv + 1e-9; v += 0.5) ticks.push({ value: v });
+              axis.ticks = ticks;
+            },
             ticks: {
-              maxTicksLimit: 6,
               color: cssVar("--muted"),
-              callback: (v) => (v - clk.xNow).toFixed(0) + "s",
+              callback: (v) => (v === 0 ? "0 mV" : v.toFixed(1)),
             },
             grid: { display: false },
-            border: { color: cssVar("--line") },
-          },
-          y: {
-            grace: "10%",
-            ticks: { color: cssVar("--muted"), maxTicksLimit: 5 },
-            grid: { color: cssVar("--grid") },
             border: { display: false },
           },
+        },
+        plugins: {
+          paperGrid: { xMinor: 1 / PAPER.mmPerS, yMinor: 1 / PAPER.mmPerMv, colors: paperColors() },
         },
       },
     });
     chartRef.current = chart;
 
-    let socket, demoTimer, vitalsTimer, raf;
+    // Pulses-only graph: a flat baseline per lane (A on top, V below); the pulses
+    // themselves are drawn by the pulseBars plugin as exact vertical lines.
+    const pulses = pulsesRef.current;
+    const pulseBarsPlugin = {
+      id: "pulseBars",
+      afterDatasetsDraw(c) {
+        const { ctx, chartArea: a, scales } = c;
+        if (!a) return;
+        const { x, y } = scales;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(a.left, a.top, a.right - a.left, a.bottom - a.top);
+        ctx.clip();
+        ctx.lineWidth = PULSE.lineWidth;
+        ctx.lineCap = "butt";
+        for (const lane of PULSE.lanes) {
+          const y0 = Math.round(y.getPixelForValue(lane.base));
+          const y1 = Math.round(y.getPixelForValue(lane.base + PULSE.height));
+          ctx.beginPath();
+          for (const p of pulsesRef.current) {
+            if (p.ev !== lane.ev || p.x < x.min || p.x > x.max) continue;
+            const px = Math.round(x.getPixelForValue(p.x));
+            ctx.moveTo(px, y0);
+            ctx.lineTo(px, y1);
+          }
+          ctx.strokeStyle = lane.color;
+          ctx.stroke();
+        }
+        ctx.restore();
+      },
+    };
+    const pulseChart = new Chart(pulseCanvasRef.current, {
+      type: "line",
+      data: {
+        datasets: PULSE.lanes.map((lane) => ({
+          data: [],
+          borderColor: lane.color,
+          backgroundColor: lane.color,
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0,
+        })),
+      },
+      options: {
+        parsing: false,
+        normalized: true,
+        animation: false,
+        maintainAspectRatio: false,
+        scales: {
+          x: timeAxis(),
+          y: {
+            afterFit: (axis) => { axis.width = CONFIG.yAxisWidth; },
+            min: 0,
+            max: PULSE.mmTall,
+            afterBuildTicks: (axis) => {
+              axis.ticks = PULSE.lanes.map((l) => ({ value: l.base }));
+            },
+            ticks: {
+              color: cssVar("--muted"),
+              font: { weight: "bold" },
+              callback: (v) => (PULSE.lanes.find((l) => l.base === v) || {}).label || "",
+            },
+            grid: { display: false },
+            border: { display: false },
+          },
+        },
+        plugins: {
+          paperGrid: { xMinor: 1 / PAPER.mmPerS, yMinor: 1, colors: paperColors() },
+        },
+      },
+      plugins: [pulseBarsPlugin],
+    });
+    pulseChartRef.current = pulseChart;
+
+    // Keep 1 mm the same size across and up on both graphs, at any screen width.
+    // The ECG graph picks the window (whole seconds); the pulse graph uses the same one.
+    const fitBoth = () => {
+      windowRef.current = windowFor(chart);
+      fitPaper(chart, (PAPER.maxMv - PAPER.minMv) * PAPER.mmPerMv, windowRef.current);
+      fitPaper(pulseChart, PULSE.mmTall, windowRef.current);
+      dirtyRef.current = true;
+    };
+    fitBoth();
+    const resizeObs = new ResizeObserver(fitBoth);
+    resizeObs.observe(canvasRef.current.parentNode);
+
+    let socket, demoTimer, vitalsTimer, pacerTimer, raf;
     let lastVitals = 0;
 
     // ~5 updates/s, so plain React state is fine here
     const onVitals = (v) => {
       if (!v || typeof v !== "object" || pausedRef.current) return;
       lastVitals = Date.now();
+      vitalsRef.current = { temp: v.temp, pressure: v.pressure, sweat: v.sweat };
       setVitals({ temp: v.temp, pressure: v.pressure, sweat: v.sweat, at: lastVitals });
       setStale(false);
     };
     const staleTimer = setInterval(() => {
       if (Date.now() - lastVitals > STALE_MS) setStale(true);
+      setPacer((p) => (p && Date.now() - p.at > PULSE.staleMs ? null : p));
+      setHr(hrRef.current === null ? null : Math.round(hrRef.current));
     }, 500);
     let lastDraw = 0;
 
@@ -153,6 +390,7 @@ export default function EcgMonitor() {
           clk.t0 = null;
           clk.xNow = 0;
           data.length = 0;
+          pulses.length = 0;
         }
         clk.lastT = s.t;
         if (clk.t0 === null) clk.t0 = s.t;
@@ -166,13 +404,48 @@ export default function EcgMonitor() {
       const x = xFromSample(s);
       if (x > clk.xNow) clk.xNow = x;
       if (typeof s.ecg !== "number" || !isFinite(s.ecg)) return;
-      data.push({ x, y: s.ecg });
+      data.push({ x, y: ecgMv(s.ecg) }); // counts -> mV on the paper (see PAPER)
       const tMs = typeof s.t === "number" ? s.t : performance.now();
       beats.add(tMs, s.ecg);
       lastSampleWall = performance.now();
       const bpm = beats.bpm(tMs);
+      hrRef.current = bpm;
       showBpm(bpm === null ? "--" : Math.round(bpm).toString());
       dirtyRef.current = true;
+    };
+
+    // Pacemaker event ("pace"): t is on the same ESP32 clock as the ECG samples.
+    // Only the pulses MedHat fires (AP, VP) go on the pulse graph; sensed beats (AS, VS) don't.
+    const onPace = (e) => {
+      if (!e || typeof e !== "object" || typeof e.t !== "number") return;
+      if (e.ev === "MD" && e.mode) setPacer((p) => ({ ...(p || {}), mode: e.mode, at: Date.now() }));
+      if (e.ev !== "AP" && e.ev !== "VP") return;
+      if (clk.t0 === null) clk.t0 = e.t; // pulse before any ECG sample
+      const x = (e.t - clk.t0) / 1000;
+      if (x > clk.xNow) clk.xNow = x;
+      pulses.push({ x, ev: e.ev });
+      dirtyRef.current = true;
+    };
+    onPaceRef.current = (e) => {
+      if (!pausedRef.current) onPace(e);
+    };
+    const onPacer = (p) => {
+      if (!p || typeof p !== "object" || pausedRef.current) return;
+      setPacer({
+        mode: p.mode,
+        apPct: p.apPct,
+        vpPct: p.vpPct,
+        lrl: p.lrl,
+        url: p.url,
+        d: p.d, // demand index 0..1 and its three parts
+        dSweat: p.dSweat,
+        dTemp: p.dTemp,
+        dBp: p.dBp,
+        sensor: p.sensor, // sensor rate, BPM
+        rate: p.rate, // pacing rate in use, BPM
+        interval: p.interval, // escape interval, ms
+        at: Date.now(),
+      });
     };
 
     const onData = (msg) => {
@@ -181,18 +454,32 @@ export default function EcgMonitor() {
     };
 
     const trimAndDraw = () => {
-      const minX = clk.xNow - CONFIG.windowSeconds;
+      const minX = clk.xNow - windowRef.current;
       let drop = 0;
       while (drop < data.length && data[drop].x < minX - 1) drop++;
       if (drop) data.splice(0, drop);
       chart.options.scales.x.min = minX;
       chart.options.scales.x.max = clk.xNow;
       chart.update("none");
+
+      let pDrop = 0;
+      while (pDrop < pulses.length && pulses[pDrop].x < minX - 1) pDrop++;
+      if (pDrop) pulses.splice(0, pDrop);
+      // baselines only; the pulses are drawn by pulseBarsPlugin
+      PULSE.lanes.forEach((lane, i) => {
+        pulseChart.data.datasets[i].data = [{ x: minX, y: lane.base }, { x: clk.xNow, y: lane.base }];
+      });
+      pulseChart.options.scales.x.min = minX;
+      pulseChart.options.scales.x.max = clk.xNow;
+      pulseChart.update("none");
     };
 
     const loop = (now) => {
       // no samples at all for a while (ESP off / disconnected): don't keep an old BPM up
-      if (now - lastSampleWall > 4000) showBpm("--");
+      if (now - lastSampleWall > 4000) {
+        showBpm("--");
+        hrRef.current = null;
+      }
       if (dirtyRef.current && !pausedRef.current && now - lastDraw >= 1000 / CONFIG.maxFps) {
         lastDraw = now;
         dirtyRef.current = false;
@@ -208,17 +495,27 @@ export default function EcgMonitor() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStatus({ state: "on", text: "Demo ECG (no ESP)" });
       const start = performance.now();
+      demoHeartRef.current = createDemoHeart(0, (e) => onPaceRef.current(e), () => vitalsRef.current);
+      setModeId(0);
       demoTimer = setInterval(() => {
         if (pausedRef.current) return;
         const t = performance.now() - start;
-        onData({ t, ecg: 500 + 1000 * demoEcg((t / 1000) % (60 / 72), 60 / 72) });
+        // demo R is 1.2 -> 1980 counts above baseline, like the Human ESP32
+        onData({ t, ecg: PAPER.baselineCounts + 1650 * demoHeartRef.current(t) });
       }, 8);
+      pacerTimer = setInterval(() => {
+        const st = demoHeartRef.current && demoHeartRef.current.status();
+        if (st) onPacer(st);
+      }, 1000);
       vitalsTimer = setInterval(() => {
+        // Demo "exercise + fever" cycle every 60 s: rest -> high demand -> rest,
+        // so the rate response and the alarms can be seen without the pots.
         const s = performance.now() / 1000;
+        const w = (1 - Math.cos((2 * Math.PI * s) / 60)) / 2; // 0..1
         onVitals({
-          temp: 37 + 0.6 * Math.sin(s / 7),
-          pressure: 120 + 15 * Math.sin(s / 5),
-          sweat: 30 + 20 * Math.sin(s / 9),
+          temp: 36.6 + 2.2 * w,
+          pressure: 125 - 40 * w,
+          sweat: 5 + 65 * w,
         });
       }, 200);
     } else {
@@ -231,20 +528,42 @@ export default function EcgMonitor() {
         if (!pausedRef.current) onData(msg);
       });
       socket.on("vitals", onVitals);
+      socket.on("pace", (e) => onPaceRef.current(e));
+      socket.on("pacer", onPacer);
+      // Selected case: the server sends the current one on connect and every change
+      socket.on("mode", (m) => {
+        const id = m && typeof m === "object" ? m.mode : m;
+        setModeId(modeById(id) ? id : null);
+      });
+      socketRef.current = socket;
     }
 
     return () => {
       cancelAnimationFrame(raf);
+      resizeObs.disconnect();
       clearInterval(demoTimer);
       clearInterval(vitalsTimer);
+      clearInterval(pacerTimer);
       clearInterval(staleTimer);
       if (socket) socket.disconnect();
+      socketRef.current = null;
       chart.destroy();
       chartRef.current = null;
+      pulseChart.destroy();
+      pulseChartRef.current = null;
     };
   }, []);
 
   /* ---------- buttons ---------- */
+  const selectMode = (id) => {
+    setModeId(id);
+    if (socketRef.current) socketRef.current.emit("setMode", { mode: id });
+    else if (demoHeartRef.current) {
+      demoHeartRef.current = createDemoHeart(id, (e) => onPaceRef.current(e), () => vitalsRef.current);
+      setPacer(null);
+    }
+  };
+
   const togglePause = () => {
     const next = !paused;
     pausedRef.current = next;
@@ -254,10 +573,14 @@ export default function EcgMonitor() {
 
   const clearAll = () => {
     dataRef.current.length = 0;
+    pulsesRef.current.length = 0;
     if (beatsRef.current) beatsRef.current.reset();
     if (valueRef.current) valueRef.current.textContent = "--";
     dirtyRef.current = true;
   };
+
+  const mode = modeById(modeId);
+  const alarms = activeAlarms(stale ? null : vitals, hr);
 
   return (
     <>
@@ -277,11 +600,65 @@ export default function EcgMonitor() {
       </header>
 
       <main>
+        <section className="card wide case">
+          <div className="card-head">
+            <div>
+              <h2>Patient case</h2>
+              <p className="sub">
+                Pick the case the Human ESP32 is playing. MedHat and every open screen get the same case.
+              </p>
+            </div>
+          </div>
+          <div className="mode-tabs" role="radiogroup" aria-label="Patient case">
+            {MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={modeId === m.id}
+                className={"mode-tab " + m.severity + (modeId === m.id ? " active" : "")}
+                onClick={() => selectMode(m.id)}
+              >
+                <strong>{m.tab}</strong>
+                <span>{m.title}</span>
+              </button>
+            ))}
+          </div>
+          {mode ? <CaseDetails mode={mode} /> : (
+            <p className="sub case-empty">No case selected yet. Pick one above.</p>
+          )}
+        </section>
+
+        <section className={"card wide alarms" + (alarms.length ? " on" : "")} role="status" aria-live="polite">
+          <div className="card-head">
+            <h2>Alarms</h2>
+            <p className="sub">
+              Fever above {ALARM_LIMITS.feverC} °C · systolic BP below {ALARM_LIMITS.lowSbp} · heart rate below{" "}
+              {ALARM_LIMITS.lowHr} or above {ALARM_LIMITS.highHr} bpm
+              {pacer && typeof pacer.apPct === "number"
+                ? ` · paced A ${pacer.apPct.toFixed(1)}% / V ${pacer.vpPct.toFixed(1)}%`
+                : ""}
+            </p>
+          </div>
+          {alarms.length ? (
+            <ul className="alarm-list">
+              {alarms.map((a) => <li key={a.key}>{a.text}</li>)}
+            </ul>
+          ) : (
+            <p className="sub alarm-none">{stale && hr === null ? "Waiting for data" : "No alarms"}</p>
+          )}
+        </section>
+
         <section className="card wide">
           <div className="card-head">
             <div>
               <h2>ECG</h2>
-              <p className="sub">Synthetic normal rhythm (MedHat ESP32). Educational simulation, not a medical device.</p>
+              <p className="sub">
+                {mode ? `${mode.tab}: ${mode.title}` : "No case selected"} (MedHat ESP32). Educational simulation, not a medical device.
+              </p>
+              <p className="sub paper-scale">
+                25 mm/s · 10 mm/mV · small square 0.04 s / 0.1 mV · large square 0.20 s / 0.5 mV
+              </p>
             </div>
             <div className="value">
               <span ref={valueRef}>--</span>
@@ -292,6 +669,41 @@ export default function EcgMonitor() {
             <canvas ref={canvasRef} />
           </div>
         </section>
+
+        <section className="card wide pulses">
+          <div className="card-head">
+            <div>
+              <h2>Pacemaker pulses</h2>
+              <p className="sub">
+                Only the pulses MedHat fires, on the same time axis as the ECG. Sensed own beats are not shown.
+              </p>
+              <ul className="pulse-legend">
+                {PULSE.lanes.map((l) => (
+                  <li key={l.ev}>
+                    <span className="swatch" style={{ background: l.color }} />
+                    {l.label}: {l.name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="pacer-stats">
+              <div className="value">
+                <span>{pacer && pacer.mode ? pacer.mode : "Off"}</span>
+                <small>mode</small>
+              </div>
+              <p className="sub">
+                {pacer && typeof pacer.apPct === "number"
+                  ? `A paced ${pacer.apPct.toFixed(1)}% · V paced ${pacer.vpPct.toFixed(1)}%`
+                  : "Paces only in Mode 1 (sick sinus)"}
+              </p>
+            </div>
+          </div>
+          <div className="chart-box pulse-box">
+            <canvas ref={pulseCanvasRef} />
+          </div>
+        </section>
+
+        {modeId === 1 && <RateResponse pacer={pacer} />}
 
         <div className="vitals">
           {VITALS.map((cfg) => {
@@ -320,5 +732,139 @@ export default function EcgMonitor() {
         </div>
       </main>
     </>
+  );
+}
+
+function CaseDetails({ mode }) {
+  const cs = mode.caseStudy;
+  return (
+    <div className="case-body">
+      <div className="case-col">
+        <h3>What you see on the ECG</h3>
+        <ul>
+          {mode.ecg.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+        <h3>Heart model</h3>
+        <p>{mode.heart}</p>
+        <p className="sub">{mode.button}</p>
+      </div>
+      <div className="case-col">
+        <h3>Pacemaker for this case</h3>
+        <p>{mode.pacemaker}</p>
+        {cs && (
+          <>
+            <h3>Case study</h3>
+            <p>{cs.patient}</p>
+            <ul>
+              {cs.findings.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+            <p><strong>Treatment:</strong> {cs.treatment}</p>
+            <p className="sub source">{cs.source}</p>
+          </>
+        )}
+      </div>
+      {mode.pacing && <PacingSettings pacing={mode.pacing} />}
+    </div>
+  );
+}
+
+// Mode 1: sensor-driven pacing rate, as MedHat reports it in the "pacer" status
+const DEMAND_PARTS = [
+  { key: "dSweat", label: "Sweat", weight: RATE_RESPONSE.weights.sweat, note: "0 to 100 %" },
+  { key: "dTemp", label: "Temperature", weight: RATE_RESPONSE.weights.temp,
+    note: `${RATE_RESPONSE.tempFrom} to ${RATE_RESPONSE.tempTo} °C` },
+  { key: "dBp", label: "Low blood pressure", weight: RATE_RESPONSE.weights.lowBp,
+    note: `${RATE_RESPONSE.bpFrom} down to ${RATE_RESPONSE.bpTo} mmHg` },
+];
+
+function RateResponse({ pacer }) {
+  const live = pacer && typeof pacer.d === "number";
+  const lrl = live && pacer.lrl ? pacer.lrl : RATE_RESPONSE.lrl;
+  const url = live && pacer.url ? pacer.url : RATE_RESPONSE.url;
+  const ratePct = (bpm) => Math.min(100, Math.max(0, ((bpm - lrl) / (url - lrl)) * 100));
+  const fmt = (x, d = 0) => (typeof x === "number" && isFinite(x) ? x.toFixed(d) : "--");
+  return (
+    <section className={"card wide rate-response" + (live ? "" : " stale")}>
+      <div className="card-head">
+        <div>
+          <h2>Rate response (sensor-driven pacing)</h2>
+          <p className="sub">
+            D = 0.5·sweat + 0.3·temp + 0.2·lowBP, sensor rate = {lrl} + D × ({url} − {lrl}).
+            {live ? " Live from MedHat." : " Waiting for MedHat."}
+          </p>
+        </div>
+        <div className="value">
+          <span>{live ? fmt(pacer.d, 2) : "--"}</span>
+          <small>D</small>
+        </div>
+      </div>
+
+      <div className="rr-grid">
+        <div className="rr-item">
+          <span className="pacing-label">Sensor rate</span>
+          <strong className="rr-num">{fmt(live && pacer.sensor)} <small>bpm</small></strong>
+          <div className="meter"><div className="meter-fill" style={{ width: (live ? ratePct(pacer.sensor) : 0) + "%" }} /></div>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Pacing rate now</span>
+          <strong className="rr-num">{fmt(live && pacer.rate)} <small>bpm</small></strong>
+          <div className="meter"><div className="meter-fill rate" style={{ width: (live ? ratePct(pacer.rate) : 0) + "%" }} /></div>
+          <span className="pacing-note">Interval {fmt(live && pacer.interval)} ms</span>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Lower rate</span>
+          <strong className="rr-num">{lrl} <small>bpm</small></strong>
+          <span className="pacing-note">{Math.round(60000 / lrl)} ms, at rest (D = 0)</span>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Upper sensor rate</span>
+          <strong className="rr-num">{url} <small>bpm</small></strong>
+          <span className="pacing-note">{Math.round(60000 / url)} ms, at D = 1</span>
+        </div>
+      </div>
+
+      <h3 className="rr-head">What makes up D</h3>
+      <div className="rr-parts">
+        {DEMAND_PARTS.map((p) => {
+          const v = live ? pacer[p.key] : null;
+          return (
+            <div key={p.key} className="rr-part">
+              <span>
+                {p.label} <span className="sub">× {p.weight} ({p.note})</span>
+              </span>
+              <div className="meter"><div className="meter-fill" style={{ width: (typeof v === "number" ? v * 100 : 0) + "%" }} /></div>
+              <span className="sub">
+                {typeof v === "number" ? `${v.toFixed(2)} → adds ${(p.weight * v).toFixed(2)} to D` : "--"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// Pacemaker settings + rules for the selected case (same numbers MedHat applies)
+function PacingSettings({ pacing }) {
+  return (
+    <div className="pacing">
+      <h3>Pacemaker settings (MedHat)</h3>
+      <div className="pacing-grid">
+        {pacing.settings.map((s) => (
+          <div key={s.label} className="pacing-item">
+            <span className="pacing-label">{s.label}</span>
+            <strong className="pacing-value">{s.value}</strong>
+            <span className="pacing-note">{s.note}</span>
+            <span className={"pacing-from " + s.from}>
+              {s.from === "case" ? "Case study" : "Project default"}
+            </span>
+          </div>
+        ))}
+      </div>
+      <h3>Rules MedHat applies</h3>
+      <ol className="pacing-rules">
+        {pacing.rules.map((r) => <li key={r}>{r}</li>)}
+      </ol>
+    </div>
   );
 }

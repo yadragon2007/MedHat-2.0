@@ -8,6 +8,10 @@
   --ok: #2e8b57;
   --bad: #c0392b;
   --wait: #c98a1b;
+  /* ECG paper inside the graphs: 1 mm lines (minor) and 5 mm lines (major) */
+  --ecg-paper: #fff7f5;
+  --ecg-minor: #f6cfc8;
+  --ecg-major: #e48f82;
 }
 :root[data-theme="dark"] {
   --paper: #1d1719;
@@ -16,6 +20,9 @@
   --muted: #b09ca1;
   --card: #251d20;
   --line: #4a373c;
+  --ecg-paper: #1f1416;
+  --ecg-minor: #3b2327;
+  --ecg-major: #6e3a40;
 }
 
 * { box-sizing: border-box; }
@@ -83,4 +90,81 @@ main { grid-template-columns: 1fr; }
 .sub.range { display: flex; justify-content: space-between; margin-top: 4px; }
 @media (max-width: 760px) {
   .vitals { grid-template-columns: 1fr; }
+}
+
+/* patient case: mode picker + case details */
+.mode-tabs { display: grid; gap: 8px; margin-top: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mode-tab {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+  padding: 8px 10px; border-left: 4px solid var(--bad);
+}
+.mode-tab.ok { border-left-color: var(--ok); }
+.mode-tab strong { font-size: .9rem; }
+.mode-tab span { font-size: .78rem; color: var(--muted); }
+.mode-tab.active { background: var(--ink); color: var(--card); border-color: var(--ink); }
+.mode-tab.active span { color: var(--card); opacity: .85; }
+.case-body { display: grid; gap: 18px; margin-top: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.case-col h3 { margin: 10px 0 4px; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.case-col h3:first-child { margin-top: 0; }
+.case-col p, .case-col ul { margin: 0 0 6px; font-size: .9rem; line-height: 1.45; }
+.case-col ul { padding-left: 18px; }
+.sub.source { font-style: italic; }
+.case-empty { margin-top: 10px; }
+
+/* pacemaker settings for the selected case */
+.pacing { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 12px; }
+.pacing h3 { margin: 0 0 8px; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.pacing-grid { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 14px; }
+.pacing-item {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px;
+  border: 1px solid var(--line); border-left: 4px solid #b03060; border-radius: 6px;
+}
+.pacing-label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.pacing-value { font-size: 1.1rem; }
+.pacing-note { font-size: .8rem; color: var(--muted); line-height: 1.35; }
+.pacing-from { align-self: flex-start; margin-top: 4px; font-size: .7rem; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); }
+.pacing-from.case { border-color: var(--ok); color: var(--ok); }
+.pacing-rules { margin: 0; padding-left: 20px; font-size: .9rem; line-height: 1.5; }
+@media (max-width: 760px) {
+  .mode-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .case-body { grid-template-columns: 1fr; }
+  .pacing-grid { grid-template-columns: 1fr; }
+}
+
+/* pacemaker pulses-only graph */
+.card.wide .chart-box.pulse-box { height: 150px; }
+.pulse-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 6px 0 0; padding: 0; font-size: .8rem; }
+.pulse-legend li { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+.pacer-stats { text-align: right; }
+.pacer-stats .sub { white-space: nowrap; }
+
+/* ECG paper scale line under the ECG title */
+.sub.paper-scale { font-variant-numeric: tabular-nums; }
+
+/* alarms (fever, low BP, heart rate) */
+.alarms .card-head { align-items: baseline; flex-wrap: wrap; }
+.alarms.on { border-color: var(--bad); border-left: 4px solid var(--bad); }
+.alarms.on h2 { color: var(--bad); }
+.alarm-list { margin: 8px 0 2px; padding-left: 20px; font-weight: 600; color: var(--bad); }
+.alarm-list li { margin: 2px 0; }
+.sub.alarm-none { margin-top: 6px; }
+
+/* Mode 1 rate response (sensor-driven pacing rate) */
+.rate-response.stale .value, .rate-response.stale .rr-num { color: var(--muted); }
+.rr-grid { display: grid; gap: 8px; margin-top: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rr-item {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px;
+  border: 1px solid var(--line); border-left: 4px solid #2563a6; border-radius: 6px;
+}
+.rr-num { font-family: Georgia, serif; font-size: 1.5rem; }
+.rr-num small { font-family: system-ui, sans-serif; font-size: .75rem; font-weight: 400; color: var(--muted); }
+.rr-item .meter { margin-top: 4px; }
+.meter-fill.rate { background: #2563a6; }
+.rr-head { margin: 14px 0 6px; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.rr-parts { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); font-size: .9rem; }
+.rr-part .meter { margin: 4px 0 2px; }
+@media (max-width: 760px) {
+  .rr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rr-parts { grid-template-columns: 1fr; }
 }

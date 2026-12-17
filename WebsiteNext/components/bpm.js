@@ -7,6 +7,9 @@
 // baseline, P and T waves at most ~0.15 (see the Mode*.ino files). So a beat is
 // any rise above half of the recent R height, and the R peak is the highest
 // sample of that rise. P and T waves never get that high.
+// Pacemaker spikes from MedHat are a single sample tall, so every sample first goes
+// through a median of the last 3 samples: one-sample spikes (pacing, ADC noise) vanish,
+// a real R wave (several samples wide) stays. So pacing never counts as a beat.
 
 const BPM = {
   threshold: 0.5,      // beat = signal above this fraction of the recent R height
@@ -30,6 +33,7 @@ export function calcBpm(rrSeconds) {
 //   det.reset()
 export function createBeatDetector() {
   let baseline, peakHeight, lastT, inBeat, best, lastBeatT, lastBeatHeight, beats, rrSeconds, lastBpm;
+  let win; // last 3 raw samples [{t, mv}] for the median
 
   const reset = () => {
     baseline = null;    // mV
@@ -42,11 +46,19 @@ export function createBeatDetector() {
     beats = 0;          // peaks found since the last reset
     rrSeconds = null;
     lastBpm = null;
+    win = [];
   };
   reset();
 
-  const add = (t, mv) => {
-    if (lastT !== null && t < lastT) reset();            // ESP32 rebooted: its clock restarted
+  const add = (tRaw, mvRaw) => {
+    if (lastT !== null && tRaw < lastT) reset();          // ESP32 rebooted: its clock restarted
+    // median of 3: drop one-sample spikes (pacing pulses, ADC glitches). Uses the middle sample's time.
+    win.push({ t: tRaw, mv: mvRaw });
+    if (win.length > 3) win.shift();
+    if (win.length < 3) return null;
+    const sorted = [win[0].mv, win[1].mv, win[2].mv].sort((a, b) => a - b);
+    const t = win[1].t;
+    const mv = sorted[1];
     const dt = lastT === null ? 0 : t - lastT;
     lastT = t;
 
