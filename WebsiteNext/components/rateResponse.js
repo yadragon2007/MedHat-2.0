@@ -45,7 +45,8 @@ export function rampRate(rate, sensor, dtS) {
 export const ALARM_LIMITS = { feverC: 38.5, lowSbp: 90, lowHr: 40, highHr: 130 };
 
 // Returns the active alarms: [{key, text, level}]. hr may be null (no beats detected).
-export function activeAlarms(vitals, hr) {
+// pacer: latest MedHat "pacer" status (or null). Mode 2 (DDD) adds the upper tracking rate alarm.
+export function activeAlarms(vitals, hr, pacer) {
   const L = ALARM_LIMITS;
   const out = [];
   if (vitals && num(vitals.temp) && vitals.temp > L.feverC)
@@ -56,5 +57,17 @@ export function activeAlarms(vitals, hr) {
     out.push({ key: "brady", text: `Heart rate low: ${Math.round(hr)} bpm (below ${L.lowHr})` });
   if (num(hr) && hr > L.highHr)
     out.push({ key: "tachy", text: `Heart rate high: ${Math.round(hr)} bpm (above ${L.highHr})` });
+  if (pacer && pacer.case === 3 && pacer.on === 0)
+    out.push({ key: "pacerOff", text: "Pacemaker off: complete heart block, the ventricle beats only on its own junctional rhythm" });
+  if (pacer && pacer.case === 3 && pacer.on !== 0 && num(pacer.vspCount) && pacer.vspCount > 0)
+    out.push({
+      key: "vsp",
+      text: `Safety pacing ${pacer.vspCount}× : spikes on her own QRS that do not capture (pseudofusion, not a malfunction). The case fixed it with lower rate 65`,
+    });
+  if (pacer && (pacer.case === 2 || pacer.case === 3) && num(pacer.aRate) && num(pacer.url) && pacer.aRate > pacer.url)
+    out.push({
+      key: "utr",
+      text: `Atrial rate ${Math.round(pacer.aRate)} bpm is above the upper tracking rate (${pacer.url}): not every P wave gets a ventricular beat`,
+    });
   return out;
 }

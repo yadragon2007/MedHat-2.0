@@ -6,6 +6,7 @@ const int ecgInPin    = 33;  // ECG from the summing node (Human GPIO25 + our GP
 const int tempPot     = 34;  // Pot 3: temperature (input only pin)
 const int pressurePot = 35;  // Pot 2: pressure (input only pin)
 const int sweatPot    = 32;  // Pot 1: sweat
+const int atrialLeadInPin = 16; // <- Human GPIO14: short HIGH pulse at every P wave ("atrial lead"), Mode 2 and Mode 3
 const int btnPacer    = 17;  // pacemaker on/off button, INPUT_PULLUP, not used yet
 
 // Outputs

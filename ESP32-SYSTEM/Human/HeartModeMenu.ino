@@ -30,6 +30,7 @@ void resetModeState() {
   sickSinusReset();
   mobitzReset();
   heartBlockReset();
+  atrialSenseOff();                    // atrial sense line LOW until Mode 3 / Mode 4 arms it again
 }
 
 void HeartMode() {

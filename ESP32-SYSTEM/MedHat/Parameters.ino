@@ -21,7 +21,10 @@ const unsigned long VITALS_MS = 200;  // 5 "vitals" events per second
 
 int readPotRaw(int pin) {
   long sum = 0;
+  // One pot at a time, with the ADC locked so the ECG sampling task never reads in the middle
+  xSemaphoreTake(adcMutex, portMAX_DELAY);
   for (int i = 0; i < POT_SAMPLES; i++) sum += analogRead(pin);
+  xSemaphoreGive(adcMutex);
   return sum / POT_SAMPLES;
 }
 

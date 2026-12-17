@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chart, LineController, LineElement, PointElement, LinearScale } from "chart.js";
 import { io } from "socket.io-client";
 import { createBeatDetector } from "./bpm";
-import { MODES, modeById, createDemoHeart } from "./modes";
+import { MODES, MOBITZ_PACER, CHB_PACER, modeById, createDemoHeart } from "./modes";
 import { RATE_RESPONSE, ALARM_LIMITS, activeAlarms } from "./rateResponse";
 
 Chart.register(LineController, LineElement, PointElement, LinearScale);
@@ -23,15 +23,18 @@ const CONFIG = {
 // the graph height follows the width, and the time window is a whole number of seconds.
 //
 // Voltage: MedHat sends the ECG pin voltage in ESP32 millivolts (0..3300, "counts" below).
-// The Human ESP32 draws its ECG at baseline ~825 counts (0.25 x 3.3 V) with the R peak
-// ~1980 counts above it, plus P ~260 and T ~460 counts. With 1500 counts = 1 mV that is
-// R ~1.3 mV, P ~0.18 mV and T ~0.3 mV, which are normal adult limb-lead sizes.
-// Change countsPerMv / baselineCounts here if the hardware changes.
+// The Human ESP32 draws its ECG at baseline ~825 mV (0.25 x 3.3 V) with the R peak ~1980 mV
+// above it, P ~530 mV and T ~460 mV. But MedHat does not read the Human pin directly: it reads
+// the summing node (Human GPIO25 -10k-+-10k- MedHat GPIO25, MedHatEspPins.md), and MedHat holds
+// its DAC at 0 V while not pacing. So the node is HALF the Human voltage: baseline ~412 counts,
+// R ~990 counts above it. (The old scale, 825 / 1500, put the baseline at -0.27 mV and drew
+// every wave at half size.) With 750 counts = 1 mV: R ~1.3 mV, P ~0.35 mV, T ~0.3 mV.
+// Change countsPerMv / baselineCounts here if the resistors or PACE_IDLE_DAC change.
 const PAPER = {
   mmPerS: 25,
   mmPerMv: 10,
-  countsPerMv: 1500, // ESP32 mV at the ECG pin for 1 mV on the paper
-  baselineCounts: 825, // flat line (0 mV) of the Human ECG in ESP32 mV
+  countsPerMv: 750, // ESP32 mV at the ECG pin (summing node) for 1 mV on the paper
+  baselineCounts: 412, // flat line (0 mV): Human baseline 825 mV, halved by the summing node
   minMv: -0.5, // fixed y range of the ECG graph: -0.5 .. +2.0 mV (25 mm, 5 large squares)
   maxMv: 2.0,
   targetPxPerMm: 8, // ~size of 1 mm on screen; the exact value is fitted to the width
@@ -47,9 +50,13 @@ const ecgMv = (counts) => (counts - PAPER.baselineCounts) / PAPER.countsPerMv;
 // lines (5 and 10 mm) and pulse tops on small-square lines (9 and 14 mm).
 const PULSE = {
   lanes: [
-    { ev: "AP", label: "A", name: "Atrial pace", base: 10, color: "#2563a6" },
-    { ev: "VP", label: "V", name: "Ventricular pace", base: 5, color: "#d0661b" },
+    { ev: "AP", sense: "AS", label: "A", name: "Atrial pace", base: 10, color: "#2563a6" },
+    { ev: "VP", sense: "VS", label: "V", name: "Ventricular pace", base: 5, color: "#d0661b" },
   ],
+  // What MedHat SENSED (own P wave "AS", own QRS "VS"): a short grey tick below the lane,
+  // so you can see where MedHat thinks each P and QRS is, next to its pulses.
+  senseDepth: 2, // mm below the lane baseline
+  senseColor: "#8a8a8a",
   height: 4, // pulse height: 4 mm (4 small squares)
   lineWidth: 2, // px
   mmTall: 15, // graph height: 15 mm (3 large squares)
@@ -145,6 +152,9 @@ const VITALS = [
   { key: "pressure", title: "Blood pressure", unit: "mmHg", min: 70, max: 180, decimals: 0 },
   { key: "sweat", title: "Sweat", unit: "%", min: 0, max: 100, decimals: 0 },
 ];
+// Pacemaker settings switches shared through the server ("pacerConfig").
+// Mode 2: exact (case settings) / vip. Mode 3: chbLrl 60 | 65, chbVsp, chbOn.
+const DEFAULT_PACER_CFG = { exact: true, vip: true, chbLrl: 60, chbVsp: true, chbOn: true };
 const STALE_MS = 2000; // no "vitals" for this long -> values shown as stale
 
 export default function EcgMonitor() {
@@ -167,6 +177,7 @@ export default function EcgMonitor() {
   const windowRef = useRef(6); // seconds shown: whole seconds, fitted to the screen width (see PAPER)
   const hrRef = useRef(null); // latest heart rate from the ECG (number or null), for the alarms
   const vitalsRef = useRef(null); // latest pot values, read by the ?demo pacemaker (rate response)
+  const pacerCfgRef = useRef({ ...DEFAULT_PACER_CFG }); // Mode 2 / Mode 3 settings, read by the ?demo pacemaker
 
   const [paused, setPaused] = useState(false);
   const [status, setStatus] = useState({ state: "", text: "Connecting…" });
@@ -176,6 +187,8 @@ export default function EcgMonitor() {
   const [modeId, setModeId] = useState(null); // selected heart case (MODES id), shared via the server
   const [pacer, setPacer] = useState(null); // "pacer" status: {mode, apPct, vpPct, d, sensor, rate, ..., at}
   const [hr, setHr] = useState(null); // heart rate for the alarms, updated twice a second
+  // Mode 2 (Mobitz II) settings, shared through the server: exact = the case's own settings, vip = VIP on
+  const [pacerCfg, setPacerCfgState] = useState({ ...DEFAULT_PACER_CFG });
 
   /* ---------- dark / light mode ---------- */
   useEffect(() => {
@@ -306,6 +319,16 @@ export default function EcgMonitor() {
           }
           ctx.strokeStyle = lane.color;
           ctx.stroke();
+          const y2 = Math.round(y.getPixelForValue(lane.base - PULSE.senseDepth));
+          ctx.beginPath();
+          for (const p of pulsesRef.current) {
+            if (p.ev !== lane.sense || p.x < x.min || p.x > x.max) continue;
+            const px = Math.round(x.getPixelForValue(p.x));
+            ctx.moveTo(px, y0);
+            ctx.lineTo(px, y2);
+          }
+          ctx.strokeStyle = PULSE.senseColor;
+          ctx.stroke();
         }
         ctx.restore();
       },
@@ -419,7 +442,7 @@ export default function EcgMonitor() {
     const onPace = (e) => {
       if (!e || typeof e !== "object" || typeof e.t !== "number") return;
       if (e.ev === "MD" && e.mode) setPacer((p) => ({ ...(p || {}), mode: e.mode, at: Date.now() }));
-      if (e.ev !== "AP" && e.ev !== "VP") return;
+      if (!["AP", "VP", "AS", "VS"].includes(e.ev)) return;
       if (clk.t0 === null) clk.t0 = e.t; // pulse before any ECG sample
       const x = (e.t - clk.t0) / 1000;
       if (x > clk.xNow) clk.xNow = x;
@@ -444,6 +467,24 @@ export default function EcgMonitor() {
         sensor: p.sensor, // sensor rate, BPM
         rate: p.rate, // pacing rate in use, BPM
         interval: p.interval, // escape interval, ms
+        // Mode 2 (DDD, Mode2_MobitzII.ino) only
+        case: p.case,
+        sav: p.sav, // sensed / paced AV delay, ms
+        pav: p.pav,
+        av: p.av, // AV delay used on the last atrial beat
+        vip: p.vip,
+        pvarp: p.pvarp,
+        aRate: p.aRate, // sensed atrial (sinus) rate, BPM
+        vRate: p.vRate, // ventricular rate, BPM
+        held: p.held, // ventricular paces held back by the upper tracking rate
+        exact: p.exact, // 1 = the case's settings, 0 = blocked beats only
+        // Mode 3 (DDDR, Mode3_CompleteHeartBlock.ino) only
+        pavbp: p.pavbp, // post atrial ventricular blanking, ms
+        vspMs: p.vspMs, // safety pace this long after an atrial pace
+        vsp: p.vsp, // (Mode 3: VSP on/off)
+        on: p.on, // pacemaker on/off
+        vspCount: p.vspCount, // safety paces since the last reset
+        blanked: p.blanked, // QRS that fell in the blanking period
         at: Date.now(),
       });
     };
@@ -495,13 +536,14 @@ export default function EcgMonitor() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStatus({ state: "on", text: "Demo ECG (no ESP)" });
       const start = performance.now();
-      demoHeartRef.current = createDemoHeart(0, (e) => onPaceRef.current(e), () => vitalsRef.current);
+      demoHeartRef.current = createDemoHeart(0, (e) => onPaceRef.current(e), () => vitalsRef.current,
+        () => pacerCfgRef.current);
       setModeId(0);
       demoTimer = setInterval(() => {
         if (pausedRef.current) return;
         const t = performance.now() - start;
-        // demo R is 1.2 -> 1980 counts above baseline, like the Human ESP32
-        onData({ t, ecg: PAPER.baselineCounts + 1650 * demoHeartRef.current(t) });
+        // demo R is 1.2 -> 990 counts above baseline (1.3 mV), like the Human ECG at the summing node
+        onData({ t, ecg: PAPER.baselineCounts + 825 * demoHeartRef.current(t) });
       }, 8);
       pacerTimer = setInterval(() => {
         const st = demoHeartRef.current && demoHeartRef.current.status();
@@ -530,6 +572,18 @@ export default function EcgMonitor() {
       socket.on("vitals", onVitals);
       socket.on("pace", (e) => onPaceRef.current(e));
       socket.on("pacer", onPacer);
+      socket.on("pacerConfig", (c) => {
+        if (!c || typeof c !== "object") return;
+        const cfg = {
+          exact: c.exact !== false,
+          vip: c.vip !== false,
+          chbLrl: c.chbLrl === 65 ? 65 : 60,
+          chbVsp: c.chbVsp !== false,
+          chbOn: c.chbOn !== false,
+        };
+        pacerCfgRef.current = cfg;
+        setPacerCfgState(cfg);
+      });
       // Selected case: the server sends the current one on connect and every change
       socket.on("mode", (m) => {
         const id = m && typeof m === "object" ? m.mode : m;
@@ -559,8 +613,19 @@ export default function EcgMonitor() {
     setModeId(id);
     if (socketRef.current) socketRef.current.emit("setMode", { mode: id });
     else if (demoHeartRef.current) {
-      demoHeartRef.current = createDemoHeart(id, (e) => onPaceRef.current(e), () => vitalsRef.current);
+      demoHeartRef.current = createDemoHeart(id, (e) => onPaceRef.current(e), () => vitalsRef.current,
+        () => pacerCfgRef.current);
       setPacer(null);
+    }
+  };
+
+  // Mode 2 settings switch: the server shares it with every page and with MedHat
+  const changePacerCfg = (change) => {
+    const cfg = { ...pacerCfgRef.current, ...change };
+    if (socketRef.current) socketRef.current.emit("setPacerConfig", cfg);
+    else {
+      pacerCfgRef.current = cfg;
+      setPacerCfgState(cfg);
     }
   };
 
@@ -580,7 +645,7 @@ export default function EcgMonitor() {
   };
 
   const mode = modeById(modeId);
-  const alarms = activeAlarms(stale ? null : vitals, hr);
+  const alarms = activeAlarms(stale ? null : vitals, hr, pacer);
 
   return (
     <>
@@ -624,7 +689,7 @@ export default function EcgMonitor() {
               </button>
             ))}
           </div>
-          {mode ? <CaseDetails mode={mode} /> : (
+          {mode ? <CaseDetails mode={mode} pacerCfg={pacerCfg} /> : (
             <p className="sub case-empty">No case selected yet. Pick one above.</p>
           )}
         </section>
@@ -675,7 +740,7 @@ export default function EcgMonitor() {
             <div>
               <h2>Pacemaker pulses</h2>
               <p className="sub">
-                Only the pulses MedHat fires, on the same time axis as the ECG. Sensed own beats are not shown.
+                The pulses MedHat fires (tall lines) and what it sensed (grey ticks), on the same time axis as the ECG.
               </p>
               <ul className="pulse-legend">
                 {PULSE.lanes.map((l) => (
@@ -684,6 +749,10 @@ export default function EcgMonitor() {
                     {l.label}: {l.name}
                   </li>
                 ))}
+                <li>
+                  <span className="swatch" style={{ background: PULSE.senseColor }} />
+                  Grey tick below a lane: P wave / QRS that MedHat sensed
+                </li>
               </ul>
             </div>
             <div className="pacer-stats">
@@ -694,7 +763,7 @@ export default function EcgMonitor() {
               <p className="sub">
                 {pacer && typeof pacer.apPct === "number"
                   ? `A paced ${pacer.apPct.toFixed(1)}% · V paced ${pacer.vpPct.toFixed(1)}%`
-                  : "Paces only in Mode 1 (sick sinus)"}
+                  : "Paces in Mode 1 (sick sinus), Mode 2 (Mobitz II) and Mode 3 (complete heart block)"}
               </p>
             </div>
           </div>
@@ -704,6 +773,12 @@ export default function EcgMonitor() {
         </section>
 
         {modeId === 1 && <RateResponse pacer={pacer} />}
+        {modeId === 2 && (
+          <AvTracking pacer={pacer && pacer.case === 2 ? pacer : null} cfg={pacerCfg} onChange={changePacerCfg} />
+        )}
+        {modeId === 3 && (
+          <HeartBlockPacing pacer={pacer && pacer.case === 3 ? pacer : null} cfg={pacerCfg} onChange={changePacerCfg} />
+        )}
 
         <div className="vitals">
           {VITALS.map((cfg) => {
@@ -735,7 +810,9 @@ export default function EcgMonitor() {
   );
 }
 
-function CaseDetails({ mode }) {
+function CaseDetails({ mode, pacerCfg }) {
+  // Mode 2 has two settings (switch on the DDD card): the case's own, or blocked beats only
+  const pacing = mode.pacingBlockedOnly && pacerCfg && !pacerCfg.exact ? mode.pacingBlockedOnly : mode.pacing;
   const cs = mode.caseStudy;
   return (
     <div className="case-body">
@@ -763,7 +840,7 @@ function CaseDetails({ mode }) {
           </>
         )}
       </div>
-      {mode.pacing && <PacingSettings pacing={mode.pacing} />}
+      {pacing && <PacingSettings pacing={pacing} />}
     </div>
   );
 }
@@ -824,22 +901,113 @@ function RateResponse({ pacer }) {
       </div>
 
       <h3 className="rr-head">What makes up D</h3>
-      <div className="rr-parts">
-        {DEMAND_PARTS.map((p) => {
-          const v = live ? pacer[p.key] : null;
-          return (
-            <div key={p.key} className="rr-part">
-              <span>
-                {p.label} <span className="sub">× {p.weight} ({p.note})</span>
-              </span>
-              <div className="meter"><div className="meter-fill" style={{ width: (typeof v === "number" ? v * 100 : 0) + "%" }} /></div>
-              <span className="sub">
-                {typeof v === "number" ? `${v.toFixed(2)} → adds ${(p.weight * v).toFixed(2)} to D` : "--"}
-              </span>
-            </div>
-          );
-        })}
+      <DemandParts pacer={live ? pacer : null} />
+    </section>
+  );
+}
+
+function DemandParts({ pacer }) {
+  return (
+    <div className="rr-parts">
+      {DEMAND_PARTS.map((p) => {
+        const v = pacer ? pacer[p.key] : null;
+        return (
+          <div key={p.key} className="rr-part">
+            <span>
+              {p.label} <span className="sub">× {p.weight} ({p.note})</span>
+            </span>
+            <div className="meter"><div className="meter-fill" style={{ width: (typeof v === "number" ? v * 100 : 0) + "%" }} /></div>
+            <span className="sub">
+              {typeof v === "number" ? `${v.toFixed(2)} → adds ${(p.weight * v).toFixed(2)} to D` : "--"}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// Mode 2: DDD tracking. The ventricle follows his own (sensed) atrial rate up to the upper
+// tracking rate. There is no rate sensor: D only shows how hard his sinus node is being pushed.
+function AvTracking({ pacer, cfg, onChange }) {
+  const live = pacer && typeof pacer.vpPct === "number";
+  const M = MOBITZ_PACER;
+  const lrl = live && pacer.lrl ? pacer.lrl : M.lrl;
+  const url = live && pacer.url ? pacer.url : M.url;
+  const ratePct = (bpm) => Math.min(100, Math.max(0, ((bpm - 40) / (url + 20 - 40)) * 100));
+  const fmt = (x, d = 0) => (typeof x === "number" && isFinite(x) && x > 0 ? x.toFixed(d) : "--");
+  const fmt0 = (x, d = 0) => (typeof x === "number" && isFinite(x) ? x.toFixed(d) : "--");
+  const aRate = live ? pacer.aRate : null;
+  const aboveUtr = typeof aRate === "number" && aRate > url;
+  return (
+    <section className={"card wide rate-response" + (live ? "" : " stale")}>
+      <div className="card-head">
+        <div>
+          <h2>Rate response (DDD tracking)</h2>
+          <p className="sub">
+            Sweat, fever and low blood pressure speed up his own sinus node. MedHat senses each P wave and
+            {cfg.exact
+              ? ` paces the ventricle ${M.sav} ms after every P wave (the case's setting), so the ventricular rate follows,`
+              : " paces only the blocked P waves (no QRS 290 ms after the P, or a P on the T wave), so the ventricular rate follows,"}
+            {" "}up to {url} bpm.{live ? " Live from MedHat." : " Waiting for MedHat."}
+          </p>
+          <div className="mode-tabs pacer-switch" role="radiogroup" aria-label="Pacemaker settings">
+            <button type="button" role="radio" aria-checked={cfg.exact}
+              className={"mode-tab ok" + (cfg.exact ? " active" : "")} onClick={() => onChange({ exact: true })}>
+              <strong>Case settings</strong>
+              <span>Sensed AV 150 ms: every beat paced (as in the case)</span>
+            </button>
+            <button type="button" role="radio" aria-checked={!cfg.exact}
+              className={"mode-tab ok" + (!cfg.exact ? " active" : "")} onClick={() => onChange({ exact: false })}>
+              <strong>Blocked beats only</strong>
+              <span>Project option: conducted beats are not paced</span>
+            </button>
+            <button type="button" role="switch" aria-checked={cfg.vip} disabled={!cfg.exact}
+              className={"mode-tab ok" + (cfg.exact && cfg.vip ? " active" : "")} onClick={() => onChange({ vip: !cfg.vip })}>
+              <strong>VIP {cfg.vip ? "on" : "off"}</strong>
+              <span>+100 ms for 3 beats every 30 s: pseudo-fusion (case Figure 2)</span>
+            </button>
+          </div>
+        </div>
+        <div className="value">
+          <span>{live ? fmt0(pacer.vpPct, 0) : "--"}</span>
+          <small>% V paced</small>
+        </div>
       </div>
+
+      <div className="rr-grid">
+        <div className="rr-item">
+          <span className="pacing-label">Atrial rate (his sinus)</span>
+          <strong className="rr-num">{fmt(aRate)} <small>bpm</small></strong>
+          <div className="meter"><div className="meter-fill" style={{ width: (live ? ratePct(aRate) : 0) + "%" }} /></div>
+          <span className="pacing-note">{aboveUtr ? "Above the upper tracking rate" : "Every P wave is tracked"}</span>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Ventricular rate</span>
+          <strong className="rr-num">{fmt(live && pacer.vRate)} <small>bpm</small></strong>
+          <div className="meter"><div className="meter-fill rate" style={{ width: (live ? ratePct(pacer.vRate) : 0) + "%" }} /></div>
+          <span className="pacing-note">
+            AV delay now {live && pacer.av ? pacer.av : M.sav} ms{live && pacer.vip ? " (VIP on)" : ""}
+          </span>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Lower rate</span>
+          <strong className="rr-num">{lrl} <small>bpm</small></strong>
+          <span className="pacing-note">Atrial pace if no P wave for {Math.round(60000 / lrl)} ms</span>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Upper tracking rate</span>
+          <strong className="rr-num">{url} <small>bpm</small></strong>
+          <span className="pacing-note">
+            {Math.round(60000 / url)} ms between ventricular beats at least (project default)
+          </span>
+        </div>
+      </div>
+
+      <h3 className="rr-head">
+        Demand on his sinus node: D = {live ? fmt0(pacer.d, 2) : "--"} (shown only, DDD has no rate sensor)
+      </h3>
+      <DemandParts pacer={live ? pacer : null} />
     </section>
   );
 }
@@ -866,5 +1034,94 @@ function PacingSettings({ pacing }) {
         {pacing.rules.map((r) => <li key={r}>{r}</li>)}
       </ol>
     </div>
+  );
+}
+
+// Mode 3: complete heart block, DDDR. Same numbers as MedHat Mode3_CompleteHeartBlock.ino.
+// Settings: lower rate 60 (the case as first programmed: pseudofusion and safety pacing) or 65
+// (the case's fix: A-V sequential pacing), VSP on/off, pacemaker on/off.
+function HeartBlockPacing({ pacer, cfg, onChange }) {
+  const live = pacer && typeof pacer.vpPct === "number";
+  const M = CHB_PACER;
+  const lrl = live && pacer.lrl ? pacer.lrl : cfg.chbLrl;
+  const url = live && pacer.url ? pacer.url : M.url;
+  const ratePct = (bpm) => Math.min(100, Math.max(0, ((bpm - 40) / (url + 20 - 40)) * 100));
+  const fmt = (x, d = 0) => (typeof x === "number" && isFinite(x) && x > 0 ? x.toFixed(d) : "--");
+  const fmt0 = (x, d = 0) => (typeof x === "number" && isFinite(x) ? x.toFixed(d) : "--");
+  const on = cfg.chbOn;
+  return (
+    <section className={"card wide rate-response" + (live ? "" : " stale")}>
+      <div className="card-head">
+        <div>
+          <h2>Dual chamber pacing (DDDR)</h2>
+          <p className="sub">
+            Her atria and ventricles beat on their own (no AV conduction). Her ventricle runs on a junctional
+            rhythm close to the lower rate. MedHat senses each P wave and paces the ventricle {M.sav} ms later, or
+            paces the atrium and then the ventricle {M.pav} ms later. The pacing rate rises with sweat, fever and low
+            blood pressure (the R of DDDR), up to {url} bpm.{live ? " Live from MedHat." : " Waiting for MedHat."}
+          </p>
+          <div className="mode-tabs pacer-switch" role="radiogroup" aria-label="Pacemaker settings">
+            <button type="button" role="radio" aria-checked={on && cfg.chbLrl === 60}
+              className={"mode-tab ok" + (on && cfg.chbLrl === 60 ? " active" : "")}
+              onClick={() => onChange({ chbLrl: 60, chbOn: true })}>
+              <strong>Case: lower rate 60</strong>
+              <span>As first programmed: spikes land on her own QRS (pseudofusion, safety pacing)</span>
+            </button>
+            <button type="button" role="radio" aria-checked={on && cfg.chbLrl === 65}
+              className={"mode-tab ok" + (on && cfg.chbLrl === 65 ? " active" : "")}
+              onClick={() => onChange({ chbLrl: 65, chbOn: true })}>
+              <strong>Case fix: lower rate 65</strong>
+              <span>The pacemaker takes over: A-V sequential pacing</span>
+            </button>
+            <button type="button" role="switch" aria-checked={cfg.chbVsp} disabled={!on}
+              className={"mode-tab ok" + (on && cfg.chbVsp ? " active" : "")} onClick={() => onChange({ chbVsp: !cfg.chbVsp })}>
+              <strong>Safety pacing {cfg.chbVsp ? "on" : "off"}</strong>
+              <span>QRS sensed 60 to 110 ms after an atrial pace: pace at 110 ms (on in the case)</span>
+            </button>
+            <button type="button" role="switch" aria-checked={on}
+              className={"mode-tab active " + (on ? "ok" : "bad")} onClick={() => onChange({ chbOn: !on })}>
+              <strong>Pacemaker {on ? "on" : "off"}</strong>
+              <span>{on ? "Tap to switch it off: complete heart block on its own" : "Off: no pacing, tap to switch it back on"}</span>
+            </button>
+          </div>
+        </div>
+        <div className="value">
+          <span>{live ? fmt0(pacer.vpPct, 0) : "--"}</span>
+          <small>% V paced</small>
+        </div>
+      </div>
+
+      <div className="rr-grid">
+        <div className="rr-item">
+          <span className="pacing-label">Atrial rate</span>
+          <strong className="rr-num">{fmt(live && pacer.aRate)} <small>bpm</small></strong>
+          <div className="meter"><div className="meter-fill" style={{ width: (live ? ratePct(pacer.aRate) : 0) + "%" }} /></div>
+          <span className="pacing-note">A paced {live ? fmt0(pacer.apPct, 0) : "--"} %</span>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Ventricular rate</span>
+          <strong className="rr-num">{fmt(live && pacer.vRate)} <small>bpm</small></strong>
+          <div className="meter"><div className="meter-fill rate" style={{ width: (live ? ratePct(pacer.vRate) : 0) + "%" }} /></div>
+          <span className="pacing-note">Her junctional rhythm alone: about {M.junction} bpm</span>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Pacing rate now</span>
+          <strong className="rr-num">{on ? fmt(live && pacer.rate) : "--"} <small>bpm</small></strong>
+          <div className="meter"><div className="meter-fill rate" style={{ width: (live && on ? ratePct(pacer.rate) : 0) + "%" }} /></div>
+          <span className="pacing-note">Lower rate {lrl} bpm, sensor rate {on ? fmt(live && pacer.sensor) : "--"} bpm</span>
+        </div>
+        <div className="rr-item">
+          <span className="pacing-label">Safety paces (VSP)</span>
+          <strong className="rr-num">{live ? fmt0(pacer.vspCount) : "--"}</strong>
+          <span className="pacing-note">
+            Paces at {M.vsp} ms that land on her own QRS. QRS hidden in the {M.pavbp} ms blanking:{" "}
+            {live ? fmt0(pacer.blanked) : "--"}
+          </span>
+        </div>
+      </div>
+
+      <h3 className="rr-head">Demand index D = {live ? fmt0(pacer.d, 2) : "--"} (raises her sinus rate and the sensor rate)</h3>
+      <DemandParts pacer={live ? pacer : null} />
+    </section>
   );
 }

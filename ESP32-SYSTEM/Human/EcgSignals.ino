@@ -80,15 +80,18 @@ void ecgPublishBeat(volatile EcgBeat &cur, volatile EcgBeat &prev,
   ecgPublishPacedBeat(cur, prev, pMs, prMs, qtMs, conducted, ECG_PACE_NONE);
 }
 
-// Wide QRS + T of a beat paced from the right ventricle (LBBB-like, ~150 ms),
-// the T wave points the other way. t = ms since the ventricular pace.
+// Wide QRS + T of a beat paced from the right ventricle (LBBB-like). t = ms since the pace.
+// ONE broad deflection, about as tall as a normal R: a single peak ~50 ms after the spike, a slow
+// slurred downstroke (no second peak: the old notched shape looked like two beats side by side
+// on the board), a small S, QRS over at ~140 ms. Then a discordant (inverted) T.
+// The thin pacing spike in front of it comes from the MedHat DAC, not from here.
 float ecgPacedQrsT(float t, float qtMs) {
   if (t < 0.0f) return 0.0f;
   float v = 0.0f;
-  v += ecgFlatBump(t,  0.40f,  55.0f, 22.0f);            // broad R
-  v += ecgFlatBump(t,  0.12f, 100.0f, 18.0f);            // notch / slurred end
-  v += ecgFlatBump(t, -0.08f, 140.0f, 12.0f);            // small S
-  v += ecgFlatBump(t, -0.13f, qtMs - 110.0f, 45.0f);     // discordant T
+  v += ecgFlatBump(t,  0.56f,  48.0f, 17.0f);            // broad R, single peak
+  v += ecgFlatBump(t,  0.22f,  88.0f, 16.0f);            // slurred downstroke (shoulder, not a second peak)
+  v += ecgFlatBump(t, -0.10f, 128.0f, 10.0f);            // small S, QRS ends ~140 ms
+  v += ecgFlatBump(t, -0.15f, qtMs - 110.0f, 45.0f);     // discordant T
   return v;
 }
 

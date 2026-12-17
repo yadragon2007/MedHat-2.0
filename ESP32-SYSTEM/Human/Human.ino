@@ -12,6 +12,7 @@
 //   Mode4_CompleteHeartBlock.ino  Mode 4  Complete heart block
 //   PacingInputs.ino              pacing pulses from the MedHat ESP32 on GPIO21 / GPIO22
 //   Vitals.ino                    sweat / pressure / temperature pots -> demand index D
+//   AtrialSense.ino               atrial sense pulse to the MedHat ESP32 on GPIO14 (modes 3 and 4)
 //
 // Every mode file has the same 3 functions (replace <mode> with the prefix):
 //   <mode>Heart()  called again and again from loop(): moves the servos
@@ -52,7 +53,7 @@ const int NUM_MODES = 4;
 volatile int currentMode = MODE_NONE;  // volatile: also read by the ECG task on core 0
 bool lastState[4] = { HIGH, HIGH, HIGH, HIGH };
 
-const int bpmPotentiometerPin = 34;   // rate pot of modes 1, 3, 4 (same knob as sweat)
+const int bpmPotentiometerPin = 34;   // rate pot of modes 1 and 4 (same knob as sweat)
 const int ecgSignalPin = 25;
 
 // Vitals pots (Vitals.ino), same order as on the MedHat board
@@ -60,9 +61,21 @@ const int sweatPotPin = 34;          //   0 .. 100 %
 const int pressurePotPin = 35;       //  70 .. 180 mmHg systolic
 const int tempPotPin = 32;           //  35.0 .. 40.5 degC
 
-// Pacing pulses from the MedHat ESP32 (MedHat drives them, a 4 ms HIGH pulse = one paced beat)
+// Pacing pulses from the MedHat ESP32 (MedHat drives them, an 8 ms HIGH pulse = one paced beat)
 const int paceAtrialInPin = 21;      // <- MedHat GPIO19: pace the atrium
 const int paceVentInPin = 22;        // <- MedHat GPIO18: pace the ventricle
+
+// "Atrial lead" to the MedHat ESP32 (AtrialSense.ino): a 4 ms HIGH pulse at the onset of every sinus
+// P wave in Mode 3 and Mode 4, so the MedHat sees blocked P waves hidden in the T wave. LOW the rest of the time.
+const int atrialSenseOutPin = 14;    // -> MedHat GPIO16
+
+// State of one pace input line, sampled every 1 ms (PacingInputs.ino). Declared here so it
+// exists before the prototypes Arduino generates.
+struct PaceLine {
+  int highRun;        // HIGH samples in the pulse so far
+  int lowRun;         // LOW samples in a row
+  bool tooLong;       // the line stayed HIGH > 30 ms: wait until it goes LOW
+};
 
 volatile bool modeChanged = false;  // set by pollButtons(), cleared by HeartMode()
 
@@ -80,6 +93,15 @@ struct EcgBeat {
 const uint8_t ECG_PACE_NONE = 0;
 const uint8_t ECG_PACE_ATRIAL = 1;     // the MedHat paced the atrium: paced P, then conducted QRS
 const uint8_t ECG_PACE_VENT = 2;       // the MedHat paced the ventricle: wide QRS at pMs, no P
+
+// One beat of one chamber in Mode 4 (complete heart block), as the ECG task sees it.
+// Declared here for the same reason as EcgBeat.
+struct HbBeat {
+  unsigned long t;     // millis() of the P onset / QRS onset (the scheduled time)
+  uint16_t qtMs;       // ventricle: QRS onset -> end of T
+  uint8_t kind;        // atrium: 0 own P, 1 paced P. Ventricle: 0 own narrow QRS, 1 paced wide QRS
+  bool valid;
+};
 
 // The 3 vitals pots as real values, plus the demand index D (filled in by Vitals.ino).
 // Declared here for the same reason as EcgBeat.
@@ -114,6 +136,9 @@ void setup() {
 
   // Pacing inputs from the MedHat ESP32 (interrupts)
   pacingInputsSetup();
+
+  // Atrial sense pulses to the MedHat ESP32 (starts LOW)
+  atrialSenseSetup();
 }
 
 void loop() {

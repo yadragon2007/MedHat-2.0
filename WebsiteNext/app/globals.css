@@ -168,3 +168,8 @@ main { grid-template-columns: 1fr; }
   .rr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rr-parts { grid-template-columns: 1fr; }
 }
+
+/* Mode 2 pacemaker settings switch (case settings / blocked beats only / VIP) */
+.mode-tabs.pacer-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
+.mode-tab:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 760px) { .mode-tabs.pacer-switch { grid-template-columns: 1fr; } }

@@ -99,6 +99,12 @@ uint32_t pmLastAEvent = 0;       // last atrial beat (own or paced)
 uint32_t pmLastVEvent = 0;       // last ventricular beat (own or paced)
 uint32_t pmLastR = 0;            // last R wave or ventricular pace (refractory)
 uint32_t pmPWindowAfterR = PM_P_AFTER_R_MS;   // P sensing opens this long after the last R (past its T wave)
+// How pmSetPWindow places that window. Set by whichever case's pacemaker is running
+// (these values for case 1, Mode2_MobitzII.ino sets its own on start).
+uint32_t pmPWinMinMs   = PM_P_AFTER_R_MS;     // never earlier than this after an R
+float    pmPWinQtcMs   = PM_QTC_MS;           // QTc of the patient's own beats
+float    pmPWinExtraMs = 60.0f;               // margin after the end of the T wave
+int      pmDetected    = 0;                   // last pmDetect result (1 R, 2 P), read by Mode2_MobitzII.ino
 uint32_t pmBlankUntil = 0;
 bool     pmAWaiting = false;     // the last atrial beat still waits for its QRS
 uint8_t  pmHistory = 0;          // last 4 atrial beats, bit = 1 when no QRS followed
@@ -135,12 +141,16 @@ struct PmEvent {
 };
 QueueHandle_t pmEvents;
 
-void pmEmit(uint32_t t, const char *ev) {
+void pmEmitMode(uint32_t t, const char *ev, uint8_t mode) {
   PmEvent e;
   e.t = t;
   e.ev[0] = ev[0]; e.ev[1] = ev[1]; e.ev[2] = 0;
-  e.mode = pmMode;
+  e.mode = mode;
   xQueueSend(pmEvents, &e, 0);
+}
+
+void pmEmit(uint32_t t, const char *ev) {
+  pmEmitMode(t, ev, pmMode);
 }
 
 void pacemakerSetup() {
@@ -266,8 +276,8 @@ void pmOnRSensed(uint32_t now) {
 // A ventricular paced beat is wide and its T comes later (+40 ms QTc, like the Human model).
 void pmSetPWindow(uint32_t rrMs, bool vPaced) {
   float rr = constrain((float)rrMs, 300.0f, 2000.0f);
-  float qt = (PM_QTC_MS + (vPaced ? 40.0f : 0.0f)) * sqrtf(rr / 1000.0f);
-  pmPWindowAfterR = max(PM_P_AFTER_R_MS, (uint32_t)(qt + 60.0f));
+  float qt = (pmPWinQtcMs + (vPaced ? 40.0f : 0.0f)) * sqrtf(rr / 1000.0f);
+  pmPWindowAfterR = max(pmPWinMinMs, (uint32_t)(qt + pmPWinExtraMs));
 }
 
 // ---------- ECG detector: returns 1 for an R wave, 2 for a P wave, 0 for nothing ----------
@@ -329,6 +339,9 @@ int pmDetect(uint32_t now, uint16_t mv) {
 // ---------- Start / stop when the website case changes ----------
 void pmStart(uint32_t now) {
   pmMode = PM_AAI;                           // the device was programmed AAI <-> DDD, starts in AAI
+  pmPWinMinMs = PM_P_AFTER_R_MS;             // P window rules of this case (Mode 2 uses others)
+  pmPWinQtcMs = PM_QTC_MS;
+  pmPWinExtraMs = 60.0f;
   pmLastAEvent = now;
   pmNextAPace = now + pmIntervalMs;          // give the heart one full interval first
   pmLastVEvent = now - PM_URI_MS;
@@ -362,6 +375,7 @@ void pacemakerTick(uint32_t now, uint16_t mv) {
   if (!want && pmMode != PM_OFF) pmStop(now);
 
   int d = pmDetect(now, mv);                 // keep the detector learning even while off
+  pmDetected = d;                            // Mode 2 (Mobitz II) pacemaker uses the same detector
   if (pmMode == PM_OFF) return;
 
   if (d == 1) pmOnRSensed(now);

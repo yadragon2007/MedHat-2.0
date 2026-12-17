@@ -10,8 +10,8 @@
 //   Parameters.ino                the 3 pots in real units, sends "vitals"
 //   Mode0_Normal.ino              case 0: no pacing
 //   Mode1_SickSinus.ino           case 1: AAI <-> DDD pacemaker with sensor-driven rate (rate response)
-//   Mode2_MobitzII.ino            case 2: no pacing
-//   Mode3_CompleteHeartBlock.ino  case 3: no pacing
+//   Mode2_MobitzII.ino            case 2: DDD pacemaker (P-wave tracking), settings from the Mobitz II case study
+//   Mode3_CompleteHeartBlock.ino  case 3: DDDR pacemaker, settings from the complete heart block case study
 // Case numbers are the website's (0..3). The Human sketch numbers the same cases 1..4.
 
 #include <WiFi.h>
@@ -20,9 +20,11 @@
 #include "Pins.h"
 
 // ---------- Settings ----------
+// const char *WIFI_SSID     = "your-network-name";
 const char *WIFI_SSID     = "your-network-name";
+// const char *WIFI_PASSWORD = "REMOVED";
 const char *WIFI_PASSWORD = "REMOVED";
-const char *SERVER_HOST   = "192.168.100.9";   // IP of the PC running the server
+const char *SERVER_HOST   = "10.40.83.240";   // IP of the PC running the server
 const uint16_t SERVER_PORT = 3000;
 
 const bool ECG_SERIAL_PLOT = true;   // print each ECG sample (mV) for the Serial Plotter and hide the [status] lines
@@ -30,6 +32,10 @@ const bool PACER_LOG = true;         // always print [case] and [pacer] lines
 
 // ---------- Shared state ----------
 SocketIOclient socketIO;
+// One ADC, two tasks: ecgSampleTask (GPIO33, every 4 ms) and loop() (the 3 pots, every 200 ms).
+// An analogRead in one task interrupted by the other gave single wrong ECG samples (sharp drops
+// to ~0 V every 200 ms on the website). Both take this mutex around their reads.
+SemaphoreHandle_t adcMutex = NULL;
 volatile int caseMode = -1;          // case picked on the website, -1 = none yet (read by ecgSampleTask)
 
 // Latest smoothed pot values (Parameters.ino writes them 5 times a second, NAN = no reading yet).
@@ -63,7 +69,9 @@ void setup() {
   setHumanSignal1(false);
   setHumanSignal2(false);
 
+  adcMutex = xSemaphoreCreateMutex();
   pacemakerSetup();
+  atrialLeadSetup();
   ecgSetup();
 
   WiFi.mode(WIFI_STA);
@@ -77,4 +85,6 @@ void loop() {
   ecgStreamUpdate();
   vitalsUpdate();
   pacemakerReportUpdate();
+  mobitzReportUpdate();
+  chbReportUpdate();
 }

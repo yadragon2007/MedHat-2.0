@@ -4,8 +4,8 @@
 //   GPIO34  sweat        ->   0 .. 100  %      (sympathetic tone / exertion)
 //   GPIO35  pressure     ->  70 .. 180  mmHg   (systolic)
 //   GPIO32  temperature  ->  35.0 .. 40.5 degC
-// Note: GPIO34 is also the rate pot of Mode 1 (normal) and the atrial rate of modes 3 and 4;
-// each mode decides what the pot means. Only Mode 2 (sick sinus) uses the vitals for now.
+// Note: GPIO34 is also the rate pot of Mode 1 (normal) and the atrial rate of mode 4;
+// each mode decides what the pot means. Modes 2 (sick sinus) and 3 (Mobitz II) use the vitals.
 //
 // Demand index, each part normalized 0..1:
 //   D = 0.5 * sweat + 0.3 * tempNorm + 0.2 * lowBP

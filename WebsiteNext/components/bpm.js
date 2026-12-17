@@ -1,6 +1,6 @@
 // Heart rate (BPM) from the ECG samples, worked out in the browser.
 //
-//   BPM = 60 / RR interval (s)
+//   BPM = 60 / mean of the last 4 RR intervals (s)
 //
 // The RR interval is the time between two R peaks (the tall spike of each QRS).
 // Every mode on the Human ESP32 draws the same shape: R peak ~0.60 above the
@@ -18,6 +18,8 @@ const BPM = {
   peakHalfLifeMs: 5000, // how fast the remembered R height fades (survives a 3 s sinus pause)
   baselineTauMs: 2000,  // how slowly the baseline follows the signal
   timeoutMs: 4000,     // no beat for this long -> show "--" (below 15 BPM)
+  averageBeats: 4,     // BPM from the mean of the last 4 RR intervals, like a bedside monitor,
+                       // so a long-short rhythm (paced + own beats) doesn't make it jump around
 };
 
 // The function itself: RR interval in seconds -> beats per minute
@@ -34,6 +36,7 @@ export function calcBpm(rrSeconds) {
 export function createBeatDetector() {
   let baseline, peakHeight, lastT, inBeat, best, lastBeatT, lastBeatHeight, beats, rrSeconds, lastBpm;
   let win; // last 3 raw samples [{t, mv}] for the median
+  let rrList; // last few RR intervals, s
 
   const reset = () => {
     baseline = null;    // mV
@@ -47,6 +50,7 @@ export function createBeatDetector() {
     rrSeconds = null;
     lastBpm = null;
     win = [];
+    rrList = [];
   };
   reset();
 
@@ -86,7 +90,9 @@ export function createBeatDetector() {
           // first RR interval is skipped: BPM shows from the third peak on
           if (beats >= 3) {
             rrSeconds = (best.t - lastBeatT) / 1000;
-            lastBpm = calcBpm(rrSeconds);
+            rrList.push(rrSeconds);
+            if (rrList.length > BPM.averageBeats) rrList.shift();
+            lastBpm = calcBpm(rrList.reduce((a, b) => a + b, 0) / rrList.length);
             result = lastBpm;
           }
           lastBeatT = best.t;

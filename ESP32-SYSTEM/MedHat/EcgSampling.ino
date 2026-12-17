@@ -18,7 +18,14 @@ void ecgSampleTask(void *param) {
     vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(ECG_SAMPLE_MS));
     EcgSample s;
     s.t  = n++ * ECG_SAMPLE_MS;
-    s.mv = (uint16_t)analogReadMilliVolts(ecgInPin);
+    static uint16_t lastMv = 0;
+    // The pots share the ADC (Parameters.ino): wait for their read (well under 1 ms) to finish.
+    // If it takes longer, repeat the last sample rather than read a half-switched ADC.
+    if (xSemaphoreTake(adcMutex, pdMS_TO_TICKS(2)) == pdTRUE) {
+      lastMv = (uint16_t)analogReadMilliVolts(ecgInPin);
+      xSemaphoreGive(adcMutex);
+    }
+    s.mv = lastMv;
     caseTick(s.t, s.mv);                      // sensing + pacing on this exact 4 ms clock
     xQueueSend(ecgQueue, &s, 0);              // if loop() fell far behind, drop the sample
   }

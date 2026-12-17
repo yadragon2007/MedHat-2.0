@@ -18,6 +18,9 @@ void socketIOEvent(socketIOmessageType_t type, uint8_t *payload, size_t length) 
     case sIOtype_EVENT:                        // payload: ["mode",{"mode":2}]
       if (strncmp((const char *)payload, "[\"mode\"", 7) == 0) {
         onModeEvent((const char *)payload + 7);
+      } else if (strncmp((const char *)payload, "[\"pacerConfig\"", 14) == 0) {
+        onPacerConfigEvent((const char *)payload + 14);   // Mode 2 settings switch (Mode2_MobitzII.ino)
+        chbOnConfigEvent((const char *)payload + 14);     // Mode 3 settings switch (Mode3_CompleteHeartBlock.ino)
       }
       break;
     default:

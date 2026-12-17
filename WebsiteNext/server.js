@@ -26,10 +26,28 @@ app.prepare().then(() => {
   // Selected heart case (0 normal, 1 sick sinus, 2 Mobitz II, 3 complete heart block).
   // A page picks it with "setMode"; everyone (pages + MedHat ESP32) gets "mode".
   let currentMode = null;
+  // Mode 2 (Mobitz II) pacemaker settings: exact = the case's own settings (sensed AV 150 ms),
+  // false = pace blocked P waves only. vip = the case's VIP algorithm (pseudo-fusion every 30 s).
+  // Mode 3 (complete heart block): chbLrl = lower rate 60 (the case as first programmed) or 65 (the case's fix),
+  // chbVsp = ventricular safety pacing (on in the case), chbOn = pacemaker on/off.
+  let pacerConfig = { exact: true, vip: true, chbLrl: 60, chbVsp: true, chbOn: true };
 
   io.on("connection", (socket) => {
     console.log(`connected: ${socket.id} (${socket.handshake.address})`);
     socket.emit("mode", { mode: currentMode }); // late joiners see the current case
+    socket.emit("pacerConfig", pacerConfig); // ... and the Mode 2 settings (MedHat gets them on connect too)
+    socket.on("setPacerConfig", (c) => {
+      if (!c || typeof c !== "object") return;
+      if (typeof c.exact === "boolean") pacerConfig.exact = c.exact;
+      if (typeof c.vip === "boolean") pacerConfig.vip = c.vip;
+      if (c.chbLrl === 60 || c.chbLrl === 65) pacerConfig.chbLrl = c.chbLrl;
+      if (typeof c.chbVsp === "boolean") pacerConfig.chbVsp = c.chbVsp;
+      if (typeof c.chbOn === "boolean") pacerConfig.chbOn = c.chbOn;
+      console.log(
+        `pacerConfig -> exact=${pacerConfig.exact} vip=${pacerConfig.vip} chbLrl=${pacerConfig.chbLrl} chbVsp=${pacerConfig.chbVsp} chbOn=${pacerConfig.chbOn}`,
+      );
+      io.emit("pacerConfig", pacerConfig);
+    });
     socket.on("setMode", (m) => {
       const id = Number(m && typeof m === "object" ? m.mode : m);
       if (!Number.isInteger(id) || id < 0 || id > 3) return;
