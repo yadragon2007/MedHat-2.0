@@ -55,7 +55,6 @@ export default function TeamPage() {
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
           <Link className="btn" href="/cases">Case studies</Link>
-          <Link className="btn" href="/">Back to monitor</Link>
         </div>
       </header>
 

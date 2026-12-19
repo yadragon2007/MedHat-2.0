@@ -38,7 +38,6 @@ export default function CaseStudies() {
           <button type="button" onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
-          <Link className="btn" href="/">Back to monitor</Link>
         </div>
       </header>
 
