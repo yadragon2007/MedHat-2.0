@@ -1,8 +1,8 @@
 // The 3 potentiometers, each turned into a real value inside a fixed range
 // (ranges from pacemaker_vitals_parameters.md):
-//   Pot 1  GPIO32  sweat        ->   0 .. 100  %
-//   Pot 2  GPIO35  pressure     ->  70 .. 180  mmHg (systolic)
-//   Pot 3  GPIO34  temperature  ->  35 .. 40.5 degC
+//   R1  GPIO34  temperature  ->  35 .. 40.5 degC
+//   R2  GPIO35  pressure     ->  70 .. 180  mmHg (systolic)
+//   R3  GPIO32  sweat        ->   0 .. 100  %
 // Sent to the website on their own event:
 //   event "vitals", payload: {"t":<ms>,"sweat":<%>,"pressure":<mmHg>,"temp":<degC>}
 

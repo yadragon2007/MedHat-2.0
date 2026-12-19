@@ -11,7 +11,7 @@
 //   * Every P wave that comes is conducted (narrow QRS), AV conduction is just slow.
 // The cycle repeats: normal run -> slowing -> arrest -> normal run ...
 //
-// Vitals pots (Vitals.ino): sweat GPIO34, systolic BP GPIO35, temperature GPIO32 give the demand
+// Vitals (Vitals.ino; no pots on the MedHat 2.5 Human board, so fixed resting values unless HUMAN_HAS_POTS) give the demand
 // index D (0..1). A healthy sinus node would speed up by SS_NORMAL_GAIN_BPM x D. This one has
 // chronotropic incompetence: it only gets SS_CHRONO_FRACTION (20%) of that, so even at D = 1
 // it rises by just 16 BPM (rest 41 -> ~57 BPM) and the pauses keep coming. The MedHat's sensor

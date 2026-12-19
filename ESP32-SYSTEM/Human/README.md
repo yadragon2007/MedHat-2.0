@@ -1,9 +1,10 @@
-# ESP32 (30-pin) Connection Guide (HumanESP32)
+# Human ESP32 Connection Guide (MedHat 2.5 schematic)
 
-Project: **2 servos, 4 LEDs, 4 push buttons, 3 potentiometers**
+Board: **Human** (the patient). **2 servos (atrium and ventricle), 4 LEDs, 4 push buttons, 1 ECG output (DAC), 3 wires to the MedHat ESP32.** No potentiometers on this board.
 
-> **Code pin** is the GPIO number you write in code, for example `pinMode(16, INPUT_PULLUP)`.
-> **Physical pin** is the position (1 to 30) on the board diagram. You never use it in code.
+> Source of truth: the EasyEDA schematic **MedHat 2.5** (`docs/schematic.png`). If you change a wire, change the schematic, this file and `ESP32-SYSTEM/Human/Human.ino` together.
+>
+> **Code pin** is the GPIO number used in code. **Sch. pin** is the pin number on the ESP32 symbol in the schematic (1 to 38).
 
 ---
 
@@ -11,137 +12,136 @@ Project: **2 servos, 4 LEDs, 4 push buttons, 3 potentiometers**
 
 | Part | Qty | Code pins |
 |---|---|---|
-| Servos (signal) | 2 | **18, 19** |
-| Potentiometers (middle leg) | 3 | **32, 34, 35** |
-| Push buttons | 4 | **2, 17, 4, 16** |
-| LEDs (through resistors) | 4 | **23, 25, 26, 27** |
+| Servos (signal) | 2 | **18** (servo1, atrium), **19** (servo2, ventricle) |
+| Push buttons SW1 to SW4 | 4 | **33, 4, 16, 17** |
+| LEDs U2 to U5 (through 1K) | 4 | **23, 27, 26, 13** |
+| ECG output (DAC1, to the summing node) | 1 | **25** |
+| Pace inputs from MedHat | 2 | **21** (atrium), **22** (ventricle) |
+| Atrial sense output to MedHat | 1 | **14** |
+| Potentiometers | 0 | none (all pots are on the MedHat board) |
 
 ---
 
-## 2. Full connection table
+## 2. Pins in code (`Human.ino`)
 
-| Part | Name | Code pin | Physical pin | Side of board | Type |
-|---|---|---|---|---|---|
-| Servo 1 | signal | **18** | 24 | Right | PWM output |
-| Servo 2 | signal | **19** | 25 | Right | PWM output |
-| Pot 1 | middle leg | **32** | 6 | Left | ADC1 input |
-| Pot 2 | middle leg | **34** | 4 | Left | ADC1, input only |
-| Pot 3 | middle leg | **35** | 5 | Left | ADC1, input only |
-| Button 1 | one leg | **16** | 21 | Right | Digital input, pull-up |
-| Button 2 | one leg | **17** | 22 | Right | Digital input, pull-up |
-| Button 3 | one leg | **4** | 20 | Right | Digital input, pull-up |
-| Button 4 | one leg | **15** | 18 | Right | Digital input, pull-up |
-| LED 1 | resistor side | **23** | 30 | Right | Digital output |
-| LED 2 | resistor side | **25** | 8 | Left | Digital output |
-| LED 3 | resistor side | **26** | 9 | Left | Digital output |
-| LED 4 | resistor side | **27** | 10 | Left | Digital output |
+```cpp
+const int atriumServoPin    = 18;   // servo1
+const int ventricleServoPin = 19;   // servo2
+
+const int GreenLED = 23;   // U2 (R6)
+const int RedLED1  = 27;   // U3 (R7)
+const int RedLED2  = 26;   // U4 (R8)
+const int RedLED3  = 13;   // U5 (R9)
+
+const int btn1 = 33;       // SW1 -> mode 0 Normal
+const int btn2 = 4;        // SW2 -> mode 1 Sick sinus
+const int btn3 = 16;       // SW3 -> mode 2 Mobitz II
+const int btn4 = 17;       // SW4 -> mode 3 Complete heart block
+
+const int ecgSignalPin      = 25;   // DAC1 -> R4 10K -> summing node
+const int paceAtrialInPin   = 21;   // <- MedHat GPIO19
+const int paceVentInPin     = 22;   // <- MedHat GPIO18
+const int atrialSenseOutPin = 14;   // -> MedHat GPIO16
+
+#define HUMAN_HAS_POTS false        // no pots on this board in 2.5
+const int HUMAN_FIXED_BPM = 72;     // mode 0 rate without a pot
+```
+
+---
+
+## 3. Full connection table
+
+| Part | Connects to | Code pin | Sch. pin | Type |
+|---|---|---|---|---|
+| servo1 (atrium) | pin 1 signal; pin 2 GND; pin 3 +5V | **18** | 28 | PWM output |
+| servo2 (ventricle) | pin 1 signal; pin 2 GND; pin 3 +5V | **19** | 27 | PWM output |
+| SW1 (button 1) | other leg to GND | **33** | 8 | Input, pull-up |
+| SW2 (button 2) | other leg to GND | **4** | 32 | Input, pull-up |
+| SW3 (button 3) | other leg to GND | **16** | 31 | Input, pull-up |
+| SW4 (button 4) | other leg to GND | **17** | 30 | Input, pull-up |
+| U2 LED (green, mode 0) | R6 1K, LED cathode to GND | **23** | 21 | Output |
+| U3 LED (red 1, mode 1) | R7 1K, LED cathode to GND | **27** | 11 | Output |
+| U4 LED (red 2, mode 2) | R8 1K, LED cathode to GND | **26** | 10 | Output |
+| U5 LED (red 3, mode 3) | R9 1K, LED cathode to GND | **13** | 15 | Output |
+| ECG out | R4 10K to the summing node (node goes to MedHat GPIO33) | **25** | 9 | DAC1 output |
+| Pace atrium in | MedHat GPIO19 | **21** | 25 | Input |
+| Pace ventricle in | MedHat GPIO18 | **22** | 22 | Input |
+| Atrial sense out | MedHat GPIO16 | **14** | 12 | Output |
 
 ### Power pins
 
-| Pin | Physical pin | Use |
+| Pin | Sch. pin | Connects to |
 |---|---|---|
-| **3V3** | 16 | Power for the pots |
-| **5V (VIN)** | 15 | Power for the servos (or use an external 5V supply) |
-| **GND** | 14 (left), 17 (right) | Common ground for everything |
+| **5V** | 19 | +5V (same +5V net as the servos and the MedHat 5V pin) |
+| **GND** | 20 | GND (shared with the MedHat board, LEDs, buttons, servos) |
+| **3V3** | 1 | not connected |
 
 ---
 
-## 3. Wiring details
+## 4. Wiring details
 
-### Servos (x2)
-
-```
-Servo wire   Connect to
-----------   ----------------------------------
-Signal       GPIO18 (servo 1) / GPIO19 (servo 2)
-Red (+)      5V (external supply recommended)
-Brown (-)    GND (shared with the ESP32 GND)
-```
-
-- Two servos moving at the same time can draw enough current to **reset the ESP32**. If you see random reboots, use an **external 5V supply** for the servos.
-- **Connect the external supply's GND to the ESP32 GND**, otherwise the signal will not work.
-- Use the `ESP32Servo` library.
-
-### Potentiometers (x3)
+### Servos
 
 ```
-Pot leg      Connect to
-----------   ----------------------
-Left leg     GND
-Middle leg   GPIO32 / GPIO34 / GPIO35
-Right leg    3V3  (never 5V)
+servo pin 1 (signal)  -> GPIO18 (servo1) / GPIO19 (servo2)
+servo pin 2           -> GND
+servo pin 3           -> +5V
 ```
 
-- The ADC reads **0 to 3.3V** as **0 to 4095**. More than 3.3V can damage the pin.
-- All three pins are **ADC1**, so they work with **WiFi on or off**.
+- Two servos together can reset the ESP32 on USB power. Use a 5 V supply that can give enough current, with GND shared.
 
-### Push buttons (x4)
-
-```
-Button leg A  ->  GPIO (16 / 17 / 4 / 15)
-Button leg B  ->  GND
-```
-
-- No external resistor needed. Use the internal pull-up: `pinMode(pin, INPUT_PULLUP)`.
-- Released reads **HIGH**, pressed reads **LOW**.
-- Do not hold the GPIO15 button while the ESP32 boots. It only silences the boot log, which is harmless.
-
-### LEDs (x4)
+### Buttons SW1 to SW4
 
 ```
-GPIO -> 220 to 330 ohm resistor -> LED long leg (+) -> LED short leg (-) -> GND
+SW leg 1 -> GND        SW leg 2 -> GPIO33 / 4 / 16 / 17
 ```
 
-- Always use a resistor, otherwise you can burn the LED or the pin.
+- No external resistor. `pinMode(pin, INPUT_PULLUP)`: released = HIGH, pressed = LOW.
+
+### LEDs U2 to U5
+
+```
+GPIO -> 1K (R6..R9) -> LED anode, LED cathode -> GND      (HIGH = on)
+```
+
+### ECG summing node (shared with MedHat)
+
+```
+Human GPIO25 (ECG DAC) ── R4 10K ──┬── R5 10K ── MedHat GPIO25 (pace DAC)
+                                   │
+                                   └── MedHat GPIO33 (ECG in, ADC1)
+```
 
 ---
 
-## 4. Wiring diagram (text)
+## 5. Wiring diagram (text)
 
 ```
-                 ESP32 30-pin
+                 Human ESP32
                 +-------------+
-  Pot1 -------- | 32      23  | -------- LED1
-  Pot2 -------- | 34      19  | -------- Servo2 signal
-  Pot3 -------- | 35      18  | -------- Servo1 signal
-  LED2 -------- | 25      17  | -------- Button2
-  LED3 -------- | 26      16  | -------- Button1
-  LED4 -------- | 27       4  | -------- Button3
-                |         15  | -------- Button4
-  3V3 --------- | 3V3    GND  | -------- common GND
-  5V  --------- | 5V/VIN      |
+  SW1 --------- | 33      23  | -- R6 -- U2 green
+  R4 (ECG) ---- | 25      22  | <------- MedHat GPIO18 (pace V)
+  U4 -- R8 ---- | 26      21  | <------- MedHat GPIO19 (pace A)
+  U3 -- R7 ---- | 27      19  | -------- servo2 signal
+  MedHat 16 <-- | 14      18  | -------- servo1 signal
+  U5 -- R9 ---- | 13      17  | -------- SW4
+  +5V --------- | 5V      16  | -------- SW3
+                |          4  | -------- SW2
+                |        GND  | -------- GND
                 +-------------+
 ```
 
-This is a simplified layout. Check the real pin positions against your pinout diagram.
+---
 
+## 6. Free pins on this board
+
+32, 34, 35, 36 (VP), 39 (VN), 5, 12, 15, 2, 0. GPIO34, 35, 36, 39 are input only. GPIO0, 2, 5, 12 and 15 are strapping pins.
 
 ---
 
-## 6. Free (unused) pins
+## 7. Notes
 
-| Code pin | Digital read | Digital write | Analog read | PWM | Notes |
-|---|---|---|---|---|---|
-| **33** | Yes | Yes | ADC1 (WiFi on or off) | Yes | Best spare analog pin |
-| **36** | Yes | No | ADC1 (WiFi on or off) | No | Input only, no pull-up |
-| **39** | Yes | No | ADC1 (WiFi on or off) | No | Input only, no pull-up |
-| **13** | Yes | Yes | ADC2 (WiFi off only) | Yes | Best spare digital pin |
-| **14** | Yes | Yes | ADC2 (WiFi off only) | Yes | Outputs PWM at boot |
-| **21** | Yes | Yes | No | Yes | I2C SDA, keep for sensors or OLED |
-| **22** | Yes | Yes | No | Yes | I2C SCL, keep for sensors or OLED |
-| **5** | Yes | Yes | No | Yes | Strapping pin, PWM at boot |
-| **12** | Yes | Yes | ADC2 (WiFi off only) | Yes | Strapping pin, must be LOW at boot |
-| **2** | Yes | Yes | ADC2 (WiFi off only) | Yes | Strapping pin, onboard LED |
-| **1** | Yes | Yes | No | Yes | TX0, USB serial, avoid |
-| **3** | Yes | Yes | No | Yes | RX0, USB serial, avoid |
-
----
-
-## 7. Important notes
-
-- **ADC2 pins (2, 4, 12, 13, 14, 15, 25, 26, 27) cannot do `analogRead()` while WiFi is on.** This plan avoids that problem because the pots are on ADC1.
-- **GPIO34, 35, 36, 39 are input only.** Never use them for LEDs or servos.
-- **Strapping pins (2, 5, 12, 15)** are read at boot. Buttons with `INPUT_PULLUP` are safe on them. Avoid outputs that pull them to the wrong level at boot.
-- **GPIO1 and GPIO3** are used by USB serial. Avoid them if you use `Serial` or upload code.
-- **Never feed more than 3.3V** into any GPIO.
-- **Always share one common GND** between the ESP32, servos, pots and any external supply.
+- The schematic has **no pots on the Human board**. The firmware therefore does not read GPIO34 / 35 / 32: mode 0 runs at a fixed 72 bpm and modes 1 to 3 use resting vitals (D about 0). Set `HUMAN_HAS_POTS true` only if you wire pots back on those pins.
+- GPIO 25, 26, 27, 4, 13, 14 are ADC2, which is fine: they are only used as digital pins or DAC here.
+- Never feed more than 3.3 V into any GPIO. Always share GND between the two boards.
+- Educational simulation only, not a medical device.

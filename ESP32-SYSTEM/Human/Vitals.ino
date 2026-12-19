@@ -1,4 +1,6 @@
 // ---------- Vitals pots: temperature, sweat, blood pressure -> demand index D ----------
+// NOTE: the MedHat 2.5 schematic has no pots on the Human board. Unless HUMAN_HAS_POTS
+// (Human.ino) is true, fixed resting vitals are used instead of the pins below.
 // The 3 pots on the Human ESP32 are a "virtual sensor" for how much cardiac output the
 // body needs (see pacemaker_vitals_parameters.md). Same pot order as the MedHat board:
 //   GPIO34  sweat        ->   0 .. 100  %      (sympathetic tone / exertion)
@@ -56,9 +58,14 @@ const Vitals &vitalsUpdate() {
   if (vitalsHaveValue && millis() - lastRead < VIT_READ_MS) return vitals;
   lastRead = millis();
 
+#if HUMAN_HAS_POTS
   float sweat = vitPotToRange(sweatPotPin, VIT_SWEAT_MIN, VIT_SWEAT_MAX);
   float pressure = vitPotToRange(pressurePotPin, VIT_BP_MIN, VIT_BP_MAX);
   float temp = vitPotToRange(tempPotPin, VIT_TEMP_MIN, VIT_TEMP_MAX);
+#else
+  // MedHat 2.5 schematic: no pots on the Human board, use resting vitals (D close to 0)
+  float sweat = 0.0f, pressure = 120.0f, temp = 37.0f;
+#endif
 
   if (!vitalsHaveValue) {
     vitals.sweat = sweat;

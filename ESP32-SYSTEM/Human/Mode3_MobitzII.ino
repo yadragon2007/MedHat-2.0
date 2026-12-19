@@ -9,7 +9,7 @@
 //   * Narrow QRS on conducted beats.
 //   * Some P waves are simply not conducted: a lone P wave with no QRS after it.
 //
-// What the vitals pots change (Vitals.ino: sweat GPIO34, systolic BP GPIO35, temperature GPIO32
+// What the vitals change (Vitals.ino; fixed resting values on the MedHat 2.5 Human board unless HUMAN_HAS_POTS;
 // -> demand index D = 0.5*sweat + 0.3*tempNorm + 0.2*lowBP, 0..1):
 //   1. The sinus node is healthy, so the atrial (P wave) rate follows D normally:
 //        atrial BPM = 70 + 50 x D            (70 at rest .. 120 at D = 1)
