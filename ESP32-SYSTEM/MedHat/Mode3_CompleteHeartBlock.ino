@@ -31,9 +31,16 @@
 // Removed (made the strip hard to read): the 60 / 65 lower rate switch, ventricular safety pacing,
 // the 60 ms blanking and the pseudofusion beats. Spikes now land only where a QRS is missing.
 //
-// Pacing spike on the ECG: pmPulse() (Mode1_SickSinus.ino) puts ONE 4 ms DAC sample on GPIO25 and
-// returns to PACE_IDLE_DAC on the next tick. The summing node is pure resistors (no capacitor), so
-// the spike is a thin, tall, upward line with no undershoot after it.
+// Pacing spike on the ECG: pmPulse() (Mode1_SickSinus.ino) puts the spike on GPIO25 and returns to
+// PACE_IDLE_DAC on the next tick. The summing node is pure resistors (no capacitor), so the spike is
+// a thin upward line with no undershoot after it.
+// Ventricular spikes in this mode only (other modes keep PM_SPIKE_DAC_V = 60, ~0.5 mV):
+//   * as tall as her R wave: DAC 185 -> 185/255 x 3.3 V / 2 (summing node) = ~1.2 V = ~1.6 mV on the
+//     website (750 counts per mV), the same height as the R peaks on the strip;
+//   * 2 samples (8 ms) instead of 1, so the website BPM (median of 3 samples, bpm.js) counts it as a
+//     beat. Still thin: 1/5 of a small square. The paced QRS right after it (30 ms) falls in the
+//     BPM's 250 ms refractory, so each paced beat is counted once.
+//   MedHat's own R sensing ignores it (50 ms blanking + pmLastR after every pace), as before.
 //
 // Website settings (event "pacerConfig"): only {"chbOn":true|false}, pacemaker on/off
 // (off = complete heart block with no help). Older keys (chbLrl, chbVsp) are ignored.
@@ -67,6 +74,7 @@ const uint32_t CHB_LEAD_AP_MS   = 100;           // a lead pulse this soon after
 const uint32_t CHB_ECG_P_AFTER_AP_MS = 150;      // ECG fallback: a "P" this soon after our AP is the paced P
 const float    CHB_QTC_MS       = 430.0f;        // her beats (same as the Human model)
 const uint32_t CHB_URI_MS       = 60000UL / CHB_URL_BPM;   // 500 ms
+const uint8_t  CHB_SPIKE_DAC_V  = 185;           // ventricular spike height (~1.6 mV, like her R wave)
 
 volatile bool  chbPacerOn = true;                // website switch
 
@@ -82,6 +90,7 @@ bool     chbAvPending = false;                   // an atrial beat waits: pace t
 uint32_t chbAvStart = 0, chbAvDue = 0;
 bool     chbAvAfterAp = false;               // the AV delay started from our atrial pace (180 ms)
 bool     chbHeldLogged = false;
+bool     chbSpikeHold = false;                   // keep the V spike up for a 2nd sample
 bool     chbLeadActive = false;
 uint32_t chbLeadLastSeen = 0;
 uint32_t chbPrevA = 0, chbPrevV = 0;
@@ -163,6 +172,8 @@ void chbPaceAtrium(uint32_t now) {
 
 void chbPaceVentricle(uint32_t now) {
   pmPulse(now, false);
+  dacWrite(paceOutPin, CHB_SPIKE_DAC_V);         // taller than the shared V spike (see the top of this file)
+  chbSpikeHold = true;
   chbNote(now, chbAvAfterAp ? 'A' : 'V', now - chbAvStart);
   chbLastV = now;
   pmLastVEvent = now;
@@ -210,6 +221,7 @@ void chbRateTick(uint32_t now) {
 
 // ---------- Start / stop ----------
 void chbOutputsOff() {
+  chbSpikeHold = false;
   setHumanSignal1(false);
   setHumanSignal2(false);
   pmPulseA = pmPulseV = false;
@@ -259,6 +271,16 @@ void completeHeartBlockTick(uint32_t now, uint16_t mv) {
   if (want && !chbActive) chbStart(now);
   if (!want && chbActive) chbStop(now);
   if (!chbActive) return;
+
+  // 2nd sample of the ventricular spike: pmOutputsTick (in pacemakerTick, just before) took it down
+  // after the 1st sample; put it up once more, it comes down again on the next tick.
+  if (chbSpikeHold) {
+    chbSpikeHold = false;
+    if (chbPacing) {
+      dacWrite(paceOutPin, CHB_SPIKE_DAC_V);
+      pmSpikeOn = true;
+    }
+  }
 
   // Pacemaker switched on / off on the website (off: no pulses, only the rates are measured)
   if (chbPacing != chbPacerOn) {

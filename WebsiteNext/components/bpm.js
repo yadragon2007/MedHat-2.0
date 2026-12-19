@@ -9,7 +9,9 @@
 // sample of that rise. P and T waves never get that high.
 // Pacemaker spikes from MedHat are a single sample tall, so every sample first goes
 // through a median of the last 3 samples: one-sample spikes (pacing, ADC noise) vanish,
-// a real R wave (several samples wide) stays. So pacing never counts as a beat.
+// a real R wave (several samples wide) stays. So pacing does not count as a beat, except in
+// Mode 3 (complete heart block): there the ventricular spike is 2 samples wide and as tall as an R
+// (Mode3_CompleteHeartBlock.ino), so each paced beat is counted once (its QRS is in the refractory).
 
 const BPM = {
   threshold: 0.5,      // beat = signal above this fraction of the recent R height
