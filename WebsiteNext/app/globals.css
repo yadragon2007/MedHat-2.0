@@ -281,3 +281,50 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .case-card[open] > summary { border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
 .case-card-body { padding: 14px 18px 16px; }
 .case-card-head { display: block; }
+
+/* Team page (/team): intro, case study link, carousel */
+.team-page { max-width: 1200px; margin: 0 auto; grid-template-columns: 1fr; }
+.team-intro p { margin: 4px 0 10px; line-height: 1.5; }
+.team-intro h2, .team-section h2 { font-size: 1.15rem; margin: 0; }
+.case-link {
+  display: inline-block; font-size: .9rem; color: var(--ink); text-decoration: none;
+  border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 6px; padding: 8px 12px; background: var(--card);
+}
+.case-link:hover { border-color: var(--ink); }
+.case-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.team-section > .sub { margin: 2px 0 0; }
+.team-carousel { margin-top: 12px; }
+.carousel-controls { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
+.carousel-controls button { min-width: 44px; min-height: 44px; font-size: 1.1rem; }
+.team-track {
+  list-style: none; margin: 0; padding: 4px 2px 14px; display: flex; gap: 14px;
+  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin;
+}
+.team-track:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.team-card {
+  flex: 0 0 min(100%, 260px); scroll-snap-align: start; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+  padding: 18px 14px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+}
+@media (min-width: 600px) { .team-card { flex-basis: calc((100% - 14px) / 2); } }
+@media (min-width: 960px) { .team-card { flex-basis: calc((100% - 28px) / 3); } }
+.team-avatar {
+  width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 2px solid var(--line);
+}
+.team-initials {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--grid); color: var(--ink); font-family: Georgia, serif; font-size: 2.2rem; font-weight: 700;
+}
+.team-card h3 { margin: 6px 0 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.team-role { margin: 0; font-size: .9rem; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.team-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: auto; padding-top: 6px; }
+.team-links a {
+  font-size: .85rem; color: var(--ink); text-decoration: none; border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 12px; background: var(--paper); min-height: 36px; display: inline-flex; align-items: center;
+}
+.team-links a:hover { border-color: var(--ink); }
+.team-links a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (max-width: 480px) {
+  .team-avatar { width: 96px; height: 96px; }
+  .team-initials { font-size: 1.8rem; }
+}
