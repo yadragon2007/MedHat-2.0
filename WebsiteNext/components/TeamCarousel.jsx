@@ -59,10 +59,10 @@ export default function TeamCarousel({ members = TEAM_MEMBERS }) {
   };
   return (
     <section className="team-carousel" aria-label="Project team">
-      <div className="carousel-controls">
+      {/* <div className="carousel-controls">
         <button type="button" onClick={() => step(-1)} aria-label="Previous team members">&larr;</button>
         <button type="button" onClick={() => step(1)} aria-label="Next team members">&rarr;</button>
-      </div>
+      </div> */}
       <ul className="team-track" ref={trackRef} tabIndex={0} aria-label="Team members, scroll with arrow keys">
         {members.map((m, i) => <TeamCard key={m.name + i} member={m} />)}
       </ul>

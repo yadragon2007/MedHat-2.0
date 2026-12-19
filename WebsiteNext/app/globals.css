@@ -340,3 +340,28 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 600px) {
   .team-cover-img, .team-cover-fallback { aspect-ratio: 16 / 9; }
 }
+
+/* Team page: "Try it now" card with the GitHub link */
+.try-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+.try-text { min-width: 0; flex: 1 1 280px; }
+.try-text h2 { margin: 0; font-size: 1.15rem; }
+.try-text p { margin: 4px 0 0; }
+.try-link {
+  display: inline-flex; align-items: center; gap: 10px; flex: none;
+  padding: 12px 18px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 1rem;
+  color: var(--card); background: var(--ink); border: 1px solid var(--ink);
+}
+.try-link:hover { opacity: .88; }
+.try-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.github-logo { display: block; flex: none; }
+@media (max-width: 600px) {
+  .try-link { width: 100%; justify-content: center; }
+}
+
+/* Team page bottom row: case studies and GitHub cards (side by side on large screens) */
+.bottom-row { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.bottom-row > .card { margin: 0; }
+@media (min-width: 900px) {
+  .bottom-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.case-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
