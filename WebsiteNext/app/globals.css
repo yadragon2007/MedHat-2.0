@@ -328,3 +328,15 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .team-avatar { width: 96px; height: 96px; }
   .team-initials { font-size: 1.8rem; }
 }
+
+/* Team cover image (replaces the project blurb) */
+.team-cover { padding: 0; overflow: hidden; }
+.team-cover-img, .team-cover-fallback { display: block; width: 100%; aspect-ratio: 3 / 1; object-fit: cover; }
+.team-cover-fallback {
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(120deg, var(--grid), var(--card)); color: var(--ink);
+  font-family: Georgia, serif; font-size: clamp(1.4rem, 4vw, 2.2rem); font-weight: 700;
+}
+@media (max-width: 600px) {
+  .team-cover-img, .team-cover-fallback { aspect-ratio: 16 / 9; }
+}

@@ -19,8 +19,8 @@ function Avatar({ member }) {
     return <div className="team-avatar team-initials" aria-hidden="true">{initials(member.name)}</div>;
   }
   // Plain <img>: the photos are small files in public/team, and a missing one falls back to initials
-  // eslint-disable-next-line @next/next/no-img-element
   return (
+    // eslint-disable-next-line @next/next/no-img-element
     <img
       className="team-avatar"
       src={member.photo}

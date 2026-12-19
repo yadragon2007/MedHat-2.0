@@ -4,6 +4,24 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import TeamCarousel from "./TeamCarousel";
 
+// Team cover photo: public/team/cover.jpg. If the file is missing, a plain banner is shown instead.
+function CoverImage() {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <div className="team-cover-fallback" role="img" aria-label="The MedHat team">The MedHat team</div>;
+  }
+  return (
+    // Plain <img>: one banner file in public/team, with a fallback when it is missing
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      className="team-cover-img"
+      src="/team/cover.jpg"
+      alt="The MedHat team"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 // /team: link to the case studies, then the team carousel
 export default function TeamPage() {
   const [theme, setTheme] = useState("light");
@@ -36,18 +54,14 @@ export default function TeamPage() {
           <button type="button" onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
+          <Link className="btn" href="/cases">Case studies</Link>
           <Link className="btn" href="/">Back to monitor</Link>
         </div>
       </header>
 
       <main className="team-page">
-        <section className="card team-intro">
-          <h2>The project</h2>
-          <p>
-            MedHat is an educational ESP32 simulation of a heart and a pacemaker. The four heart cases
-            come from real published patient reports. Read what each case is used for on the case study page.
-          </p>
-          <Link className="case-link" href="/cases">Go to the case studies and their use cases</Link>
+        <section className="card team-cover">
+          <CoverImage />
         </section>
 
         <section className="card team-section">
