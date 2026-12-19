@@ -14,6 +14,9 @@ authors:
   - given-names: Seif-Elden
     family-names: Tarek
 year: 2026
+version: "1.0.0"
+date-released: "2026-12-19"
+doi: "10.5281/zenodo.25416866"
 repository-code: "https://github.com/yadragon2007/MedHat-2.0"
 url: "https://github.com/yadragon2007/MedHat-2.0"
 license: PolyForm-Noncommercial-1.0.0

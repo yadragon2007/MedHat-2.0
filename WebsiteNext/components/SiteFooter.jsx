@@ -1,7 +1,7 @@
 // Footer shared by every page of the website (main monitor, /cases, /team)
 const CREDITS = [
-  { name: "Yousef Amr", url: "https://github.com/yadragon2007" },
   { name: "Malak-Okasha", url: "https://github.com/Malak-Okasha" },
+  { name: "Yousef Amr", url: "https://github.com/yadragon2007" },
 ];
 
 export default function SiteFooter() {
