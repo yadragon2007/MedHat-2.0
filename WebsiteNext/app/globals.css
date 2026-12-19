@@ -489,3 +489,4 @@ header { min-width: 0; }
   header { max-width: 1480px; margin: 0 auto; width: 100%; box-sizing: border-box; }
   .docs-layout, .team-page, .cases-page { max-width: 1480px; }
 }
+.site-footer .site-copyright { margin-top: 6px; font-size: .8rem; }

@@ -227,3 +227,13 @@ Pick a mode with the four buttons at the top of the website, or press a button o
 | Analog reads are wrong while WiFi is on | Pots must be on ADC1 pins (32 to 39), not ADC2. |
 | Port 3000 is in use | Stop the other program, or start the server with another port, for example `PORT=3001 npm run dev`. Then change `SERVER_PORT` in MedHat.ino to match. |
 | Nothing shows the cases | Open the page with `?demo` to check the website without the boards. |
+
+## License and copyright
+
+- **Code** (`ESP32-SYSTEM`, `WebsiteNext`, and the rest of the code): [PolyForm Noncommercial 1.0.0](LICENSE). You may use, copy and change it for noncommercial purposes. Commercial use is not allowed.
+- **Documentation, case-study text, team text and images** (this README, `/docs`, `/cases`, `docs/schematic.png`): [CC BY-NC-ND 4.0](LICENSE-DOCS.md).
+- **Published case reports** cited in the case studies remain under their original authors' and publishers' rights.
+
+Copyright (c) 2026 the MedHat team: Yousef Amr, Malak Aly, Merna Osama, Mohamed Medhat, Seif-Elden Tarek.
+
+Educational simulation only. Not a medical device, and nothing here is clinical advice.

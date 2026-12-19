@@ -1,7 +1,7 @@
 // Footer shared by every page of the website (main monitor, /cases, /team)
 const CREDITS = [
+  { name: "yadragon2007", url: "https://github.com/yadragon2007" },
   { name: "Malak-Okasha", url: "https://github.com/Malak-Okasha" },
-  { name: "Yousef-Amr", url: "https://github.com/yadragon2007" },
 ];
 
 export default function SiteFooter() {
@@ -17,6 +17,7 @@ export default function SiteFooter() {
         ))}
         .
       </p>
+      <p className="site-copyright">© 2026 MedHat team. Source-available, noncommercial use only.</p>
     </footer>
   );
 }
