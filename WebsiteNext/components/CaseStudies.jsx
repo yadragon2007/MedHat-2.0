@@ -50,14 +50,14 @@ export default function CaseStudies() {
           what it is used for. Educational simulation, not a medical device.
         </p>
 
-        <nav className="case-jump" aria-label="Jump to a case">
+        {/* <nav className="case-jump" aria-label="Jump to a case">
           {MODES.map((m) => (
             <a key={m.id} href={"#" + m.key} className={"mode-tab " + m.severity}>
               <strong>{m.tab}</strong>
               <span>{m.title}</span>
             </a>
           ))}
-        </nav>
+        </nav> */}
 
         <section className="card">
           <h2>What the case studies are used for</h2>
