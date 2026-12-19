@@ -52,7 +52,7 @@ function TeamCard({ member }) {
 export default function TeamCarousel({ members = TEAM_MEMBERS }) {
   return (
     <section className="team-carousel" aria-label="Project team">
-      <ul className="team-track" aria-label="Team members">
+      <ul className="team-track" tabIndex={0} aria-label="Team members, scroll with arrow keys">
         {members.map((m, i) => <TeamCard key={m.name + i} member={m} />)}
       </ul>
     </section>

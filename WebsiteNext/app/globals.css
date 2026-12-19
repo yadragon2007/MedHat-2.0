@@ -297,14 +297,24 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .carousel-controls { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
 .carousel-controls button { min-width: 44px; min-height: 44px; font-size: 1.1rem; }
 .team-track {
-  list-style: none; margin: 0; padding: 4px 2px 0;
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 14px;
+  list-style: none; margin: 0; padding: 4px 2px 14px; display: flex; gap: 14px;
+  overflow-x: auto; scroll-snap-type: x mandatory;
 }
+.team-track::-webkit-scrollbar { height: 10px; }
+.team-track::-webkit-scrollbar-track { background: var(--grid); border-radius: 5px; }
+.team-track::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 5px; }
+.team-track::-webkit-scrollbar-thumb:hover { background: var(--ink); }
+@supports not selector(::-webkit-scrollbar) {
+  .team-track { scrollbar-width: thin; scrollbar-color: var(--muted) var(--grid); }
+}
+.team-track:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .team-card {
-  flex: 0 1 300px; max-width: 100%; box-sizing: border-box;
+  flex: 0 0 min(100%, 260px); scroll-snap-align: start; box-sizing: border-box;
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
   padding: 18px 14px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
 }
+@media (min-width: 600px) { .team-card { flex-basis: calc((100% - 14px) / 2); } }
+@media (min-width: 960px) { .team-card { flex-basis: calc((100% - 28px) / 3); } }
 .team-avatar {
   width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 2px solid var(--line);
 }
