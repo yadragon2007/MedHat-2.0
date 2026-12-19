@@ -208,17 +208,16 @@ cd MedHat-2.0`)}
           <section id="wifi" className="card docs-section">
             <h2>7. WiFi and server address</h2>
             <p>
-              MedHat connects to WiFi and to the server by values written at the top of <code>ESP32-SYSTEM/MedHat/MedHat.ino</code>:
+              MedHat reads the WiFi name, the password and the server IP from <code>ESP32-SYSTEM/MedHat/secrets.h</code>. That file is not in the repository: copy <code>secrets.example.h</code> in the same folder, name the copy <code>secrets.h</code>, and fill in your values. The port (<code>SERVER_PORT = 3000</code>) is set in <code>MedHat.ino</code>.
             </p>
-            {CODE(`const char *WIFI_SSID     = "your-network-name";
-const char *WIFI_PASSWORD = "your-password";
-const char *SERVER_HOST   = "192.168.x.x";   // the IP of the PC running the website
-const uint16_t SERVER_PORT = 3000;`)}
+            {CODE(`#define WIFI_SSID_VALUE     "your-network-name"
+#define WIFI_PASSWORD_VALUE "your-password"
+#define SERVER_HOST_VALUE   "192.168.x.x"   // the IP of the PC running the website`)}
             <ul>
               <li>Use a phone hotspot or a router. Both the PC and the MedHat board must be on the same network.</li>
               <li>Find the PC&apos;s IP. On Windows run <code>ipconfig</code> and read the IPv4 address of the active adapter.</li>
               <li>The port is 3000. Allow Node.js through the Windows firewall for private networks if the boards cannot connect.</li>
-              <li>Keep the password out of any shared copy of the code. The repository&apos;s copy is an example.</li>
+              <li><code>secrets.h</code> is listed in <code>.gitignore</code>, so your password stays on your PC. Never rename it or force-add it to Git.</li>
             </ul>
           </section>
 
@@ -298,7 +297,7 @@ npm start                # http://localhost:3000`)}
               <table className="docs-table">
               <thead><tr><th>Problem</th><th>What to check</th></tr></thead>
               <tbody>
-                <tr><td>The website says &quot;Waiting for data&quot;</td><td>Is the server running? Are the PC and MedHat on the same WiFi? Does <code>SERVER_HOST</code> match the PC&apos;s IP?</td></tr>
+                <tr><td>The website says &quot;Waiting for data&quot;</td><td>Is the server running? Are the PC and MedHat on the same WiFi? Does <code>SERVER_HOST_VALUE</code> in <code>secrets.h</code> match the PC&apos;s IP?</td></tr>
                 <tr><td>MedHat does not connect</td><td>The Serial Monitor shows the WiFi and socket status. Set <code>ECG_SERIAL_PLOT</code> to <code>false</code> in <code>MedHat.ino</code> to see those lines, since the default hides them. Check the SSID, the password, and the firewall for port 3000.</td></tr>
                 <tr><td>The ECG is flat or wrong</td><td>Check that the Human and MedHat GND are joined, and the two 10 kΩ resistors and the node wiring.</td></tr>
                 <tr><td>The boards reset when the servos move</td><td>Power the servos from a separate 5 V supply with a shared ground.</td></tr>

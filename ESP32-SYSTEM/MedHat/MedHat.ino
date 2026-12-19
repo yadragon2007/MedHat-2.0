@@ -18,13 +18,14 @@
 #include <WebSocketsClient.h>
 #include <SocketIOclient.h>
 #include "Pins.h"
+#include "secrets.h"
 
 // ---------- Settings ----------
-// const char *WIFI_SSID     = "your-network-name";
-const char *WIFI_SSID     = "your-network-name";
-// const char *WIFI_PASSWORD = "REMOVED";
-const char *WIFI_PASSWORD = "REMOVED";
-const char *SERVER_HOST   = "10.40.83.240";   // IP of the PC running the server
+// WiFi name, password and server IP live in secrets.h (not in Git).
+// First time: copy secrets.example.h to secrets.h and fill in your values.
+const char *WIFI_SSID     = WIFI_SSID_VALUE;
+const char *WIFI_PASSWORD = WIFI_PASSWORD_VALUE;
+const char *SERVER_HOST   = SERVER_HOST_VALUE;   // IP of the PC running the server
 const uint16_t SERVER_PORT = 3000;
 
 const bool ECG_SERIAL_PLOT = true;   // print each ECG sample (mV) for the Serial Plotter and hide the [status] lines

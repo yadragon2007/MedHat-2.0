@@ -136,19 +136,23 @@ An Arduino sketch is the whole folder, so always open the `.ino` inside the fold
 
 ## 7. WiFi and server address
 
-MedHat connects to WiFi and to the server by values written at the top of `ESP32-SYSTEM/MedHat/MedHat.ino`:
+MedHat reads the WiFi name, the password and the server IP from `ESP32-SYSTEM/MedHat/secrets.h`. That file is not in the repository, so make it once:
+
+1. In `ESP32-SYSTEM/MedHat/`, copy `secrets.example.h` and name the copy `secrets.h`.
+2. Fill in your own values:
 
 ```cpp
-const char *WIFI_SSID     = "your-network-name";
-const char *WIFI_PASSWORD = "your-password";
-const char *SERVER_HOST   = "192.168.x.x";   // the IP of the PC running the website
-const uint16_t SERVER_PORT = 3000;
+#define WIFI_SSID_VALUE     "your-network-name"
+#define WIFI_PASSWORD_VALUE "your-password"
+#define SERVER_HOST_VALUE   "192.168.x.x"   // the IP of the PC running the website
 ```
+
+The port (`SERVER_PORT = 3000`) is set in `MedHat.ino`.
 
 - Use a phone hotspot or a router. Both the PC and the MedHat board must be on the same network.
 - Find the PC's IP. On Windows run `ipconfig` and read the IPv4 address of the active adapter.
 - The port is 3000. Allow Node.js through the Windows firewall for private networks if the boards cannot connect.
-- Keep the password out of any shared copy of the code. The repository's copy is an example.
+- `secrets.h` is listed in `.gitignore`, so your password stays on your PC. Never rename it or force-add it to Git.
 
 ## 8. Run the website and server
 
@@ -219,7 +223,7 @@ Pick a mode with the four buttons at the top of the website, or press a button o
 
 | Problem | What to check |
 |---|---|
-| The website says "Waiting for data" | Is the server running? Are the PC and MedHat on the same WiFi? Does `SERVER_HOST` match the PC's IP? |
+| The website says "Waiting for data" | Is the server running? Are the PC and MedHat on the same WiFi? Does `SERVER_HOST_VALUE` in `secrets.h` match the PC's IP? |
 | MedHat does not connect | The Serial Monitor shows the WiFi and socket status. Set `ECG_SERIAL_PLOT` to `false` in `MedHat.ino` to see those lines, since the default hides them. Check the SSID, the password, and the firewall for port 3000. |
 | The ECG is flat or wrong | Check that the Human and MedHat GND are joined, and the two 10 kΩ resistors and the node wiring. |
 | The boards reset when the servos move | Power the servos from a separate 5 V supply with a shared ground. |
