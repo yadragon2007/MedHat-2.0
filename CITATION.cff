@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use MedHat 2.0 in research, a paper, a thesis or a project report, please cite it as below."
+title: "MedHat 2.0"
+type: software
+authors:
+  - given-names: Yousef
+    family-names: Amr
+  - given-names: Malak
+    family-names: Aly
+  - given-names: Merna
+    family-names: Osama
+  - given-names: Mohamed
+    family-names: Medhat
+  - given-names: Seif-Elden
+    family-names: Tarek
+year: 2026
+repository-code: "https://github.com/yadragon2007/MedHat-2.0"
+url: "https://github.com/yadragon2007/MedHat-2.0"
+license: PolyForm-Noncommercial-1.0.0
+abstract: "An educational ESP32 heart and pacemaker simulator with a live ECG website. Not a medical device."
+keywords:
+  - ESP32
+  - ECG
+  - pacemaker
+  - simulation
+  - education

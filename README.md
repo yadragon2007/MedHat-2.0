@@ -238,6 +238,8 @@ Pick a mode with the four buttons at the top of the website, or press a button o
 - **Documentation, case-study text, team text and images** (this README, `/docs`, `/cases`, `docs/schematic.png`): [CC BY-NC-ND 4.0](LICENSE-DOCS.md).
 - **Published case reports** cited in the case studies remain under their original authors' and publishers' rights.
 
+**Using MedHat in research?** Please cite the MedHat team (Yousef Amr, Malak Aly, Merna Osama, Mohamed Medhat, Seif-Elden Tarek). The citation details are in [CITATION.cff](CITATION.cff), and GitHub's "Cite this repository" button gives them ready to copy.
+
 Copyright (c) 2026 the MedHat team: Yousef Amr, Malak Aly, Merna Osama, Mohamed Medhat, Seif-Elden Tarek.
 
 Educational simulation only. Not a medical device, and nothing here is clinical advice.
