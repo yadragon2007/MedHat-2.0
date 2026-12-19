@@ -173,3 +173,111 @@ main { grid-template-columns: 1fr; }
 .mode-tabs.pacer-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
 .mode-tab:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 760px) { .mode-tabs.pacer-switch { grid-template-columns: 1fr; } }
+
+/* Top: the 4 mode buttons, as a bar (no card around them) */
+.mode-tabs.mode-bar { margin-top: 0; }
+.mode-bar .mode-tab { padding: 12px 14px; min-height: 64px; }
+.mode-bar .mode-tab strong { font-size: 1.05rem; }
+
+/* Case study dropdown under the mode buttons */
+.case-drop { padding: 0; }
+.case-drop > summary {
+  display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none;
+  padding: 10px 14px; border-radius: 8px;
+}
+.case-drop > summary::-webkit-details-marker { display: none; }
+.case-drop > summary::after {
+  content: ""; margin-left: auto; flex: none; width: 8px; height: 8px;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg); transition: transform .15s;
+}
+.case-drop[open] > summary::after { transform: rotate(-135deg); }
+.case-drop > summary:hover { background: var(--paper); }
+.case-drop > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.case-drop-label {
+  flex: none; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+}
+.case-drop-title { font-weight: 600; font-size: .95rem; min-width: 0; }
+.case-drop[open] > summary { border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+.case-drop .case-body, .case-drop .case-empty { margin: 0; padding: 12px 14px 14px; }
+
+/* Link that looks like a button (header tools) */
+a.btn {
+  font: inherit; font-size: .85rem; color: var(--ink); background: var(--card); text-decoration: none;
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; display: inline-flex; align-items: center;
+}
+a.btn:hover { border-color: var(--ink); }
+a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tools { flex-wrap: wrap; }
+.case-drop .all-cases { display: inline-block; margin: 0 14px 14px; font-size: .9rem; color: var(--ink); }
+
+/* Case studies page (/cases) */
+.cases-page { max-width: 1200px; margin: 0 auto; }
+.cases-intro { margin: 0; font-size: 1rem; line-height: 1.5; max-width: 75ch; }
+.case-jump { display: grid; gap: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.case-jump .mode-tab {
+  text-decoration: none; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-left-width: 4px; border-radius: 6px;
+}
+.case-jump .mode-tab.ok { border-left-color: var(--ok); }
+.case-jump .mode-tab.bad { border-left-color: var(--bad); }
+.case-jump .mode-tab:hover { border-color: var(--ink); }
+.cases-page .card h2 { font-size: 1.15rem; }
+.cases-page h3 {
+  margin: 14px 0 4px; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+}
+.use-grid { display: grid; gap: 10px; margin-top: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.use-item { padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid #2563a6; border-radius: 6px; }
+.use-item h3 { margin: 0 0 4px; color: var(--ink); text-transform: none; letter-spacing: 0; font-size: .95rem; }
+.use-item p { margin: 0; font-size: .88rem; line-height: 1.45; }
+.case-card { scroll-margin-top: 12px; border-left: 5px solid var(--bad); padding: 16px 18px 14px; }
+.case-card.ok { border-left-color: var(--ok); }
+.case-tag {
+  display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 10px;
+  background: var(--ink); color: var(--card); margin-bottom: 6px;
+}
+.case-card-head h2 { margin: 0 0 4px; font-family: Georgia, "Times New Roman", serif; }
+.case-summary { margin: 0 0 2px; font-size: 1rem; line-height: 1.45; }
+.case-grid { display: grid; gap: 8px 28px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.case-grid p, .case-grid ul, .case-grid ol { margin: 0 0 6px; font-size: .92rem; line-height: 1.5; }
+.case-grid ul, .case-grid ol { padding-left: 20px; }
+.case-grid li { margin: 2px 0; }
+.use-list li::marker { color: #2563a6; }
+.case-settings { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.case-settings > summary { cursor: pointer; font-weight: 600; font-size: .92rem; padding: 4px 0; }
+.settings-table { display: grid; gap: 6px; margin: 10px 0 12px; }
+.settings-row {
+  display: grid; gap: 4px 12px; align-items: baseline; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 6px;
+  grid-template-columns: minmax(120px, 1fr) minmax(120px, 1.2fr) minmax(0, 2.4fr) auto;
+}
+.settings-row .pacing-from { margin-top: 0; }
+@media (max-width: 900px) {
+  .case-grid { grid-template-columns: 1fr; }
+  .case-jump { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .settings-row .pacing-note { grid-column: 1 / -1; }
+  .settings-row .pacing-from { justify-self: start; }
+}
+@media (max-width: 480px) {
+  .case-jump { grid-template-columns: 1fr; }
+  .case-card { padding: 14px 12px 12px; }
+  .settings-row { grid-template-columns: 1fr; }
+  header { padding-top: 14px; }
+}
+
+/* Case studies page: each mode is one collapsible menu */
+.case-card { padding: 0; }
+.case-card > summary { list-style: none; cursor: pointer; padding: 14px 18px 12px; border-radius: 8px; position: relative; padding-right: 44px; }
+.case-card > summary::-webkit-details-marker { display: none; }
+.case-card > summary::after {
+  content: ""; position: absolute; right: 20px; top: 22px; width: 9px; height: 9px;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg); transition: transform .15s;
+}
+.case-card[open] > summary::after { transform: rotate(-135deg); top: 26px; }
+.case-card > summary:hover { background: var(--paper); }
+.case-card > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.case-card[open] > summary { border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+.case-card-body { padding: 14px 18px 16px; }
+.case-card-head { display: block; }

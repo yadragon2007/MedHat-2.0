@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Chart, LineController, LineElement, PointElement, LinearScale } from "chart.js";
 import { io } from "socket.io-client";
 import { createBeatDetector } from "./bpm";
@@ -400,6 +401,8 @@ export default function EcgMonitor() {
       setStale(false);
     };
     const staleTimer = setInterval(() => {
+      // Paused: keep the last values on screen (pause is for reading / screenshots), don't time them out
+      if (pausedRef.current) return;
       if (Date.now() - lastVitals > STALE_MS) setStale(true);
       setPacer((p) => (p && Date.now() - p.at > PULSE.staleMs ? null : p));
       setHr(hrRef.current === null ? null : Math.round(hrRef.current));
@@ -517,7 +520,7 @@ export default function EcgMonitor() {
 
     const loop = (now) => {
       // no samples at all for a while (ESP off / disconnected): don't keep an old BPM up
-      if (now - lastSampleWall > 4000) {
+      if (!pausedRef.current && now - lastSampleWall > 4000) {
         showBpm("--");
         hrRef.current = null;
       }
@@ -661,58 +664,45 @@ export default function EcgMonitor() {
           </button>
           <button type="button" onClick={togglePause}>{paused ? "Resume" : "Pause"}</button>
           <button type="button" onClick={clearAll}>Clear</button>
+          <Link className="btn" href="/cases">Case studies</Link>
         </div>
       </header>
 
       <main>
-        <section className="card wide case">
-          <div className="card-head">
-            <div>
-              <h2>Patient case</h2>
-              <p className="sub">
-                Pick the case the Human ESP32 is playing. MedHat and every open screen get the same case.
-              </p>
-            </div>
-          </div>
-          <div className="mode-tabs" role="radiogroup" aria-label="Patient case">
-            {MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                aria-checked={modeId === m.id}
-                className={"mode-tab " + m.severity + (modeId === m.id ? " active" : "")}
-                onClick={() => selectMode(m.id)}
-              >
-                <strong>{m.tab}</strong>
-                <span>{m.title}</span>
-              </button>
-            ))}
-          </div>
-          {mode ? <CaseDetails mode={mode} pacerCfg={pacerCfg} /> : (
-            <p className="sub case-empty">No case selected yet. Pick one above.</p>
-          )}
-        </section>
+        {/* 1) The 4 heart modes: the case the Human ESP32 plays, shared with MedHat and every open screen */}
+        <div className="mode-tabs mode-bar" role="radiogroup" aria-label="Heart mode">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={modeId === m.id}
+              className={"mode-tab " + m.severity + (modeId === m.id ? " active" : "")}
+              onClick={() => selectMode(m.id)}
+            >
+              <strong>{m.tab}</strong>
+              <span>{m.title}</span>
+            </button>
+          ))}
+        </div>
 
-        <section className={"card wide alarms" + (alarms.length ? " on" : "")} role="status" aria-live="polite">
-          <div className="card-head">
-            <h2>Alarms</h2>
-            <p className="sub">
-              Fever above {ALARM_LIMITS.feverC} °C · systolic BP below {ALARM_LIMITS.lowSbp} · heart rate below{" "}
-              {ALARM_LIMITS.lowHr} or above {ALARM_LIMITS.highHr} bpm
-              {pacer && typeof pacer.apPct === "number"
-                ? ` · paced A ${pacer.apPct.toFixed(1)}% / V ${pacer.vpPct.toFixed(1)}%`
-                : ""}
-            </p>
-          </div>
-          {alarms.length ? (
-            <ul className="alarm-list">
-              {alarms.map((a) => <li key={a.key}>{a.text}</li>)}
-            </ul>
-          ) : (
-            <p className="sub alarm-none">{stale && hr === null ? "Waiting for data" : "No alarms"}</p>
+        {/* 2) Case study dropdown for the selected mode */}
+        <details className="card wide case-drop">
+          <summary>
+            <span className="case-drop-label">Case study</span>
+            <span className="case-drop-title">
+              {mode
+                ? mode.caseStudy ? `${mode.tab}: ${mode.caseStudy.patient}` : `${mode.tab}: ${mode.title}`
+                : "No mode selected yet. Pick one of the 4 modes above."}
+            </span>
+          </summary>
+          {mode ? <CaseDetails mode={mode} pacerCfg={pacerCfg} /> : (
+            <p className="sub case-empty">Pick a mode above to see its case study.</p>
           )}
-        </section>
+          <Link className="all-cases" href={mode ? "/cases#" + mode.key : "/cases"}>
+            See all case studies and their use cases
+          </Link>
+        </details>
 
         <section className="card wide">
           <div className="card-head">
@@ -772,14 +762,6 @@ export default function EcgMonitor() {
           </div>
         </section>
 
-        {modeId === 1 && <RateResponse pacer={pacer} />}
-        {modeId === 2 && (
-          <AvTracking pacer={pacer && pacer.case === 2 ? pacer : null} cfg={pacerCfg} onChange={changePacerCfg} />
-        )}
-        {modeId === 3 && (
-          <HeartBlockPacing pacer={pacer && pacer.case === 3 ? pacer : null} cfg={pacerCfg} onChange={changePacerCfg} />
-        )}
-
         <div className="vitals">
           {VITALS.map((cfg) => {
             const v = vitals ? vitals[cfg.key] : undefined;
@@ -805,6 +787,36 @@ export default function EcgMonitor() {
             );
           })}
         </div>
+
+        {/* Below the vitals: alarms and the live pacemaker card for the selected mode */}
+        <section className={"card wide alarms" + (alarms.length ? " on" : "")} role="status" aria-live="polite">
+          <div className="card-head">
+            <h2>Alarms</h2>
+            <p className="sub">
+              Fever above {ALARM_LIMITS.feverC} °C · systolic BP below {ALARM_LIMITS.lowSbp} · heart rate below{" "}
+              {ALARM_LIMITS.lowHr} or above {ALARM_LIMITS.highHr} bpm
+              {pacer && typeof pacer.apPct === "number"
+                ? ` · paced A ${pacer.apPct.toFixed(1)}% / V ${pacer.vpPct.toFixed(1)}%`
+                : ""}
+            </p>
+          </div>
+          {alarms.length ? (
+            <ul className="alarm-list">
+              {alarms.map((a) => <li key={a.key}>{a.text}</li>)}
+            </ul>
+          ) : (
+            <p className="sub alarm-none">{stale && hr === null ? "Waiting for data" : "No alarms"}</p>
+          )}
+        </section>
+
+        {modeId === 1 && <RateResponse pacer={pacer} />}
+        {modeId === 2 && (
+          <AvTracking pacer={pacer && pacer.case === 2 ? pacer : null} cfg={pacerCfg} onChange={changePacerCfg} />
+        )}
+        {modeId === 3 && (
+          <HeartBlockPacing pacer={pacer && pacer.case === 3 ? pacer : null} cfg={pacerCfg} onChange={changePacerCfg} />
+        )}
+
       </main>
     </>
   );
