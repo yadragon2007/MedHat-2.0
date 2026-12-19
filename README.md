@@ -1,4 +1,4 @@
-# Physio-Project
+# MedHat 2.0 v1.0.1
 
 MedHat is an educational simulation of a heart and a pacemaker, built from two ESP32 boards and a website.
 
@@ -240,7 +240,7 @@ Pick a mode with the four buttons at the top of the website, or press a button o
 
 **Using MedHat in research?** Please cite the MedHat team (Yousef Amr, Malak Aly, Merna Osama, Mohamed Medhat, Seif-Elden Tarek). The citation details are in [CITATION.cff](CITATION.cff), and GitHub's "Cite this repository" button gives them ready to copy.
 
-**Cite:** Amr, Y., Aly, M., Osama, M., Medhat, M., & Tarek, S. (2026). *MedHat 2.0* (Version 1.0.0) [Computer software]. Zenodo. DOI: [10.5281/zenodo.25416866](https://doi.org/10.5281/zenodo.25416866)
+**Cite:** Amr, Y., Aly, M., Osama, M., Medhat, M., & Tarek, S. (2026). *MedHat 2.0* [Computer software]. Zenodo. DOI: [10.5281/zenodo.25416865](https://doi.org/10.5281/zenodo.25416865)
 
 Copyright (c) 2026 the MedHat team: Yousef Amr, Malak Aly, Merna Osama, Mohamed Medhat, Seif-Elden Tarek.
 

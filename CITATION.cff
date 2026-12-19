@@ -16,7 +16,14 @@ authors:
 year: 2026
 version: "1.0.0"
 date-released: "2026-12-19"
-doi: "10.5281/zenodo.25416866"
+doi: "10.5281/zenodo.25416865"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25416865"
+    description: "Concept DOI: all versions of MedHat 2.0"
+  - type: doi
+    value: "10.5281/zenodo.25416866"
+    description: "Version DOI: release 1.0.0"
 repository-code: "https://github.com/yadragon2007/MedHat-2.0"
 url: "https://github.com/yadragon2007/MedHat-2.0"
 license: PolyForm-Noncommercial-1.0.0
