@@ -23,25 +23,23 @@
 Servo atriumServo;
 Servo ventricleServo;
 
-const int atriumServoPin = 18;      // servo1 signal (servo power +5V, GND)
-const int ventricleServoPin = 19;   // servo2 signal (servo power +5V, GND)
+const int atriumServoPin = 18;
+const int ventricleServoPin = 19;
 
 // Servo angles shared by every mode (never more than 25 degrees)
 const int SERVO_REST = 0;
 const int SERVO_CONTRACT = 25;
 
-// Pins follow the MedHat 2.5 schematic. Each LED has a 1K resistor to GND (HIGH = on).
-const int GreenLED = 23;   // U2 (R6)
-const int RedLED1 = 27;    // U3 (R7)
-const int RedLED2 = 26;    // U4 (R8)
-const int RedLED3 = 13;    // U5 (R9)
+const int GreenLED = 23;
+const int RedLED1 = 13;
+const int RedLED2 = 26;
+const int RedLED3 = 27;
 const int LEDs[4] = { GreenLED, RedLED1, RedLED2, RedLED3 };
 
-// Buttons switch to GND (INPUT_PULLUP, pressed = LOW)
-const int btn1 = 33;       // SW1
-const int btn2 = 4;        // SW2
-const int btn3 = 16;       // SW3
-const int btn4 = 17;       // SW4
+const int btn1 = 17;
+const int btn2 = 16;
+const int btn3 = 4;
+const int btn4 = 33;
 const int BTNs[4] = { btn1, btn2, btn3, btn4 };
 
 // Mode numbers (button 1 = index 0 ... button 4 = index 3)
@@ -55,19 +53,13 @@ const int NUM_MODES = 4;
 volatile int currentMode = MODE_NONE;  // volatile: also read by the ECG task on core 0
 bool lastState[4] = { HIGH, HIGH, HIGH, HIGH };
 
-const int ecgSignalPin = 25;         // DAC1 -> R4 10K -> summing node -> MedHat GPIO33
+const int bpmPotentiometerPin = 34;   // rate pot of modes 1 and 4 (same knob as sweat)
+const int ecgSignalPin = 25;
 
-// The MedHat 2.5 schematic has NO pots on the Human board (R1..R3 are on the MedHat board),
-// so GPIO34 / 35 / 32 are not connected here. With HUMAN_HAS_POTS false the Human uses fixed
-// values instead of reading floating pins: HUMAN_FIXED_BPM for the rate of Mode 1 and
-// resting vitals (see Vitals.ino) for modes 2, 3 and 4. Set it to true only if pots are
-// wired to these pins again.
-#define HUMAN_HAS_POTS false
-const int HUMAN_FIXED_BPM = 72;
-const int bpmPotentiometerPin = 34;   // only read when HUMAN_HAS_POTS is true
-const int sweatPotPin = 34;          //   0 .. 100 %          (only when HUMAN_HAS_POTS)
-const int pressurePotPin = 35;       //  70 .. 180 mmHg       (only when HUMAN_HAS_POTS)
-const int tempPotPin = 32;           //  35.0 .. 40.5 degC    (only when HUMAN_HAS_POTS)
+// Vitals pots (Vitals.ino), same order as on the MedHat board
+const int sweatPotPin = 34;          //   0 .. 100 %
+const int pressurePotPin = 35;       //  70 .. 180 mmHg systolic
+const int tempPotPin = 32;           //  35.0 .. 40.5 degC
 
 // Pacing pulses from the MedHat ESP32 (MedHat drives them, an 8 ms HIGH pulse = one paced beat)
 const int paceAtrialInPin = 21;      // <- MedHat GPIO19: pace the atrium

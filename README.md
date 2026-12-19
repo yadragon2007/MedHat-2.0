@@ -27,9 +27,9 @@ MedHat is an educational simulation of a heart and a pacemaker, built from two E
 
 - 2 × ESP32 30-pin dev boards (one Human, one MedHat)
 - 2 × servo motors (5 V supply, shared ground with the ESP32)
-- 4 × LEDs (U2 to U5: green, red, red, red), each with a 1 kΩ resistor (R6 to R9) to GND
-- 4 × push buttons (SW1 to SW4), each between its GPIO and GND
-- 3 × 10 kΩ potentiometers (R1 to R3), all on the MedHat board. The Human board has no pots
+- 4 × LEDs (green, red, red, red) with 220 to 330 Ω resistors. The schematic uses 1 kΩ
+- 4 × push buttons (SW1 to SW4)
+- 3 × 10 kΩ potentiometers (MedHat), plus pots on the Human board (see the wiring note)
 - 2 × 10 kΩ resistors (R4, R5) for the ECG summing node
 - Jumper wires, a breadboard or a PCB, and a USB cable for each board
 
@@ -52,9 +52,8 @@ The board schematic (EasyEDA, *MedHat 2.5*):
 ### ECG summing node
 
 ```
-Human GPIO25 (ECG DAC) ── R4 10k ──┬── R5 10k ── MedHat GPIO25 (pace DAC)
-                                   │
-                                   └── MedHat GPIO33 (ECG in)
+Human GPIO25 (ECG DAC) ── R4 10k ──┬── R5 10k ── (node) ── MedHat GPIO33 (ECG in)
+MedHat GPIO25 (pace DAC) ───────┘
 GND ─── both boards share ground
 ```
 
@@ -64,34 +63,31 @@ Both DACs feed one node through 10 kΩ resistors, so MedHat reads about half of 
 
 | GPIO | Use |
 |---|---|
-| 18 | servo1 signal: atrium (servo power +5 V and GND) |
-| 19 | servo2 signal: ventricle (servo power +5 V and GND) |
-| 23 | U2 green LED (mode 0, normal), through R6 1 kΩ to GND |
-| 27, 26, 13 | U3, U4, U5 red LEDs 1 to 3 (modes 1 to 3), through R7, R8, R9 1 kΩ to GND |
-| 33, 4, 16, 17 | SW1 to SW4 = buttons 1 to 4 (to GND, INPUT_PULLUP, pressed = LOW). SW1 = mode 0, SW4 = mode 3 |
-| 25 | ECG output (DAC1), through R4 10 kΩ to the summing node |
+| 18 | Atrium servo signal |
+| 19 | Ventricle servo signal |
+| 23 | Green LED (mode 0, normal) |
+| 13, 26, 27 | Red LEDs 1 to 3 (modes 1 to 3) |
+| 17, 16, 4, 33 | Buttons 1 to 4 (INPUT_PULLUP, pressed = LOW). Button 1 = mode 0, button 4 = mode 3 |
+| 34, 35, 32 | Pots: BPM / sweat (34), pressure (35), temperature (32) |
+| 25 | ECG output (DAC1). Goes through the 10k summing node to MedHat |
 | 21 | In from MedHat GPIO19: atrium paced |
 | 22 | In from MedHat GPIO18: ventricle paced |
 | 14 | Out to MedHat GPIO16: atrial sense (one short pulse per P wave) |
-| 5V, GND | +5 V supply (also powers the servos) and ground |
-
-The Human board has no pots. The Human firmware uses a fixed 72 bpm in mode 0 and resting vitals in the other modes (`HUMAN_HAS_POTS` in `Human.ino`).
 
 ### MedHat ESP32 pins
 
 | GPIO | Use |
 |---|---|
 | 33 | ECG input from the summing node (ADC1) |
-| 34 | R1 pot: temperature (ADC1, input only) |
-| 35 | R2 pot: pressure (ADC1, input only) |
-| 32 | R3 pot: sweat (ADC1) |
+| 34 | Temperature pot (ADC1, input only) |
+| 35 | Pressure pot (ADC1, input only) |
+| 32 | Sweat pot (ADC1) |
 | 16 | Atrial sense in, from Human GPIO14 |
-| 25 | Pacing spike out (DAC1), through R5 10 kΩ to the summing node |
+| 25 | Pacing spike out (DAC1), into the ECG node |
 | 19 | Out to Human GPIO21: pace the atrium |
 | 18 | Out to Human GPIO22: pace the ventricle |
-| 3V3, 5V, GND | 3V3 feeds the top leg of R1 to R3. +5 V supply. Ground |
-
-The MedHat 2.5 schematic has no LEDs and no button on the MedHat board. The code still drives GPIO26, 27 and 23 (pace, sense and status LED) and reads GPIO17 (pacer button, unused). Leaving them unconnected is safe.
+| 26, 27, 23 | Pace LED, sense LED, status LED |
+| 17 | Pacer on/off button (not used by the code yet) |
 
 ### Wiring rules
 
@@ -99,6 +95,10 @@ The MedHat 2.5 schematic has no LEDs and no button on the MedHat board. The code
 - GPIO 34, 35, 36 and 39 are input only. Never use them as outputs.
 - ADC2 pins (2, 4, 12 to 15, 25 to 27) cannot be read while WiFi is on. The code reads its pots on ADC1 for that reason.
 - Servos: use a 5 V supply with a shared ground. Two servos can reset the ESP32 when they draw too much from USB.
+
+> **Check before you wire:** the schematic and the code do not match in every place. The code is the reference for this guide. Compare these before you build:
+> - **Buttons:** the schematic puts SW1 on GPIO33, SW2 on GPIO4, SW3 on GPIO17 and SW4 on GPIO16. The code uses button 1 = GPIO17, button 2 = GPIO16, button 3 = GPIO4, button 4 = GPIO33.
+> - **Pots:** the schematic shows the three pots on the MedHat board only. The Human code also reads pots on GPIO34, 35 and 32.
 
 ## 4. Software to install
 
@@ -227,7 +227,7 @@ Pick a mode with the four buttons at the top of the website, or press a button o
 | MedHat does not connect | The Serial Monitor shows the WiFi and socket status. Set `ECG_SERIAL_PLOT` to `false` in `MedHat.ino` to see those lines, since the default hides them. Check the SSID, the password, and the firewall for port 3000. |
 | The ECG is flat or wrong | Check that the Human and MedHat GND are joined, and the two 10 kΩ resistors and the node wiring. |
 | The boards reset when the servos move | Power the servos from a separate 5 V supply with a shared ground. |
-| A button does nothing or does the wrong mode | Compare the button wiring with the pin list in section 3 and the schematic. |
+| A button does nothing or does the wrong mode | Compare the button wiring with the pin list in section 3, and the schematic note. |
 | Analog reads are wrong while WiFi is on | Pots must be on ADC1 pins (32 to 39), not ADC2. |
 | Port 3000 is in use | Stop the other program, or start the server with another port, for example `PORT=3001 npm run dev`. Then change `SERVER_PORT` in MedHat.ino to match. |
 | Nothing shows the cases | Open the page with `?demo` to check the website without the boards. |

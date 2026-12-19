@@ -1,14 +1,9 @@
 // ---------- Shared servo helpers (used by every mode) ----------
 
 // Heart rate from the potentiometer: 40 .. 150 BPM
-// (fixed HUMAN_FIXED_BPM when the board has no pots, see Human.ino)
 int selectBpm() {
-#if HUMAN_HAS_POTS
   int raw = analogRead(bpmPotentiometerPin);
   return map(raw, 0, 4095, 40, 150);
-#else
-  return HUMAN_FIXED_BPM;
-#endif
 }
 
 // Move a servo smoothly from ang1 to ang2 in durationMs.

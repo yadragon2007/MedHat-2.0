@@ -18,27 +18,28 @@ const SECTIONS = [
 
 // Pins, from ESP32-SYSTEM/Human/Human.ino and ESP32-SYSTEM/MedHat/Pins.h
 const HUMAN_PINS = [
-  ["18", "servo1 signal: atrium (servo power +5 V and GND)"],
-  ["19", "servo2 signal: ventricle (servo power +5 V and GND)"],
-  ["23", "U2 green LED (mode 0, normal), through R6 1 kΩ to GND"],
-  ["27, 26, 13", "U3, U4, U5 red LEDs 1 to 3 (modes 1 to 3), through R7, R8, R9 1 kΩ to GND"],
-  ["33, 4, 16, 17", "SW1 to SW4 = buttons 1 to 4 (to GND, INPUT_PULLUP, pressed = LOW). SW1 = mode 0, SW4 = mode 3"],
-  ["25", "ECG output (DAC1), through R4 10 kΩ to the summing node"],
+  ["18", "Atrium servo signal"],
+  ["19", "Ventricle servo signal"],
+  ["23", "Green LED (mode 0, normal)"],
+  ["13, 26, 27", "Red LEDs 1 to 3 (modes 1 to 3)"],
+  ["17, 16, 4, 33", "Buttons 1 to 4 (INPUT_PULLUP, pressed = LOW). Button 1 = mode 0, button 4 = mode 3"],
+  ["34, 35, 32", "Pots: BPM / sweat (34), pressure (35), temperature (32)"],
+  ["25", "ECG output (DAC1). Goes through the 10k summing node to MedHat"],
   ["21", "In from MedHat GPIO19: atrium paced"],
   ["22", "In from MedHat GPIO18: ventricle paced"],
   ["14", "Out to MedHat GPIO16: atrial sense (one short pulse per P wave)"],
-  ["5V, GND", "+5 V supply (also powers the servos) and ground"],
 ];
 const MEDHAT_PINS = [
   ["33", "ECG input from the summing node (ADC1)"],
-  ["34", "R1 pot: temperature (ADC1, input only)"],
-  ["35", "R2 pot: pressure (ADC1, input only)"],
-  ["32", "R3 pot: sweat (ADC1)"],
+  ["34", "Temperature pot (ADC1, input only)"],
+  ["35", "Pressure pot (ADC1, input only)"],
+  ["32", "Sweat pot (ADC1)"],
   ["16", "Atrial sense in, from Human GPIO14"],
-  ["25", "Pacing spike out (DAC1), through R5 10 kΩ to the summing node"],
+  ["25", "Pacing spike out (DAC1), into the ECG node"],
   ["19", "Out to Human GPIO21: pace the atrium"],
   ["18", "Out to Human GPIO22: pace the ventricle"],
-  ["3V3, 5V, GND", "3V3 feeds the top leg of R1 to R3. +5 V supply. Ground"],
+  ["26, 27, 23", "Pace LED, sense LED, status LED"],
+  ["17", "Pacer on/off button (not used by the code yet)"],
 ];
 
 const CODE = (text) => <pre className="docs-code"><code>{text}</code></pre>;
@@ -85,9 +86,9 @@ export default function DocsPage() {
             <ul>
               <li>2 × ESP32 30-pin dev boards (one Human, one MedHat)</li>
               <li>2 × servo motors (5 V supply, shared ground with the ESP32)</li>
-              <li>4 × LEDs (U2 to U5: green, red, red, red), each with a 1 kΩ resistor (R6 to R9) to GND</li>
-              <li>4 × push buttons (SW1 to SW4), each between its GPIO and GND</li>
-              <li>3 × 10 kΩ potentiometers (R1 to R3), all on the MedHat board. The Human board has no pots</li>
+              <li>4 × LEDs (green, red, red, red) with 220 to 330 Ω resistors. The schematic uses 1 kΩ</li>
+              <li>4 × push buttons (SW1 to SW4)</li>
+              <li>3 × 10 kΩ potentiometers (MedHat), plus pots on the Human board (see the wiring note)</li>
               <li>2 × 10 kΩ resistors (R4, R5) for the ECG summing node</li>
               <li>Jumper wires, a breadboard or a PCB, and a USB cable for each board</li>
             </ul>
@@ -121,9 +122,8 @@ export default function DocsPage() {
             </div>
 
             <h3>ECG summing node</h3>
-            {CODE(`Human GPIO25 (ECG DAC) ── R4 10k ──┬── R5 10k ── MedHat GPIO25 (pace DAC)
-                                   │
-                                   └── MedHat GPIO33 (ECG in)
+            {CODE(`Human GPIO25 (ECG DAC) ── R4 10k ──┬── R5 10k ── (node) ── MedHat GPIO33 (ECG in)
+MedHat GPIO25 (pace DAC) ───────┘
 GND ─── both boards share ground`)}
             <p>
               Both DACs feed one node through 10 kΩ resistors, so MedHat reads about half of the Human ECG and its own pacing spikes appear on the same line. The website scale (750 counts = 1 mV) assumes this.
@@ -144,10 +144,6 @@ GND ─── both boards share ground`)}
               <tbody>{MEDHAT_PINS.map(([p, u]) => <tr key={p}><td>{p}</td><td>{u}</td></tr>)}</tbody>
             </table>
             </div>
-            <p>
-              The Human board has no pots. The Human firmware uses a fixed 72 bpm in mode 0 and resting vitals in the other modes (<code>HUMAN_HAS_POTS</code> in <code>Human.ino</code>).
-              The MedHat 2.5 schematic has no LEDs and no button on the MedHat board. The code still drives GPIO26, 27 and 23 (pace, sense and status LED) and reads GPIO17 (pacer button, unused). Leaving them unconnected is safe.
-            </p>
 
             <h3>Wiring rules</h3>
             <ul>
@@ -156,6 +152,14 @@ GND ─── both boards share ground`)}
               <li>ADC2 pins (2, 4, 12 to 15, 25 to 27) cannot be read while WiFi is on. The code reads its pots on ADC1 for that reason.</li>
               <li>Servos: use a 5 V supply with a shared ground. Two servos can reset the ESP32 when they draw too much from USB.</li>
             </ul>
+
+            <div className="docs-warn">
+              <strong>Check before you wire:</strong> the schematic and the code do not match in every place. The code is the reference for this guide. Compare these before you build:
+              <ul>
+                <li>Buttons: the schematic puts SW1 on GPIO33, SW2 on GPIO4, SW3 on GPIO17 and SW4 on GPIO16. The code uses button 1 = GPIO17, button 2 = GPIO16, button 3 = GPIO4, button 4 = GPIO33.</li>
+                <li>Pots: the schematic shows the three pots on the MedHat board only. The Human code also reads pots on GPIO34, 35 and 32.</li>
+              </ul>
+            </div>
           </section>
 
           <section id="install" className="card docs-section">
@@ -297,7 +301,7 @@ npm start                # http://localhost:3000`)}
                 <tr><td>MedHat does not connect</td><td>The Serial Monitor shows the WiFi and socket status. Set <code>ECG_SERIAL_PLOT</code> to <code>false</code> in <code>MedHat.ino</code> to see those lines, since the default hides them. Check the SSID, the password, and the firewall for port 3000.</td></tr>
                 <tr><td>The ECG is flat or wrong</td><td>Check that the Human and MedHat GND are joined, and the two 10 kΩ resistors and the node wiring.</td></tr>
                 <tr><td>The boards reset when the servos move</td><td>Power the servos from a separate 5 V supply with a shared ground.</td></tr>
-                <tr><td>A button does nothing or does the wrong mode</td><td>Compare the button wiring with the pin list in section 3 and the schematic.</td></tr>
+                <tr><td>A button does nothing or does the wrong mode</td><td>Compare the button wiring with the pin list in section 3, and the schematic note.</td></tr>
                 <tr><td>Analog reads are wrong while WiFi is on</td><td>Pots must be on ADC1 pins (32 to 39), not ADC2.</td></tr>
                 <tr><td>Port 3000 is in use</td><td>Stop the other program, or start the server with another port, for example <code>PORT=3001 npm run dev</code>. Then change <code>SERVER_PORT</code> in MedHat.ino to match.</td></tr>
                 <tr><td>Nothing shows the cases</td><td>Open the page with <code>?demo</code> to check the website without the boards.</td></tr>
