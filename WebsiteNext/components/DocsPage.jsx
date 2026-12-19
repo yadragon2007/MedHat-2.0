@@ -108,7 +108,8 @@ export default function DocsPage() {
             </figure>
 
             <h3>Board-to-board wires</h3>
-            <table className="docs-table">
+            <div className="docs-table-wrap">
+              <table className="docs-table">
               <thead><tr><th>From</th><th>To</th><th>What it carries</th></tr></thead>
               <tbody>
                 <tr><td>Human GPIO14</td><td>MedHat GPIO16</td><td>Atrial sense: a short pulse at every P wave</td></tr>
@@ -118,6 +119,7 @@ export default function DocsPage() {
                 <tr><td>Human GND</td><td>MedHat GND</td><td>Common ground. Required</td></tr>
               </tbody>
             </table>
+            </div>
 
             <h3>ECG summing node</h3>
             {CODE(`Human GPIO25 (ECG DAC) ── R4 10k ──┬── R5 10k ── (node) ── MedHat GPIO33 (ECG in)
@@ -128,16 +130,20 @@ GND ─── both boards share ground`)}
             </p>
 
             <h3>Human ESP32 pins</h3>
-            <table className="docs-table">
+            <div className="docs-table-wrap">
+              <table className="docs-table">
               <thead><tr><th>GPIO</th><th>Use</th></tr></thead>
               <tbody>{HUMAN_PINS.map(([p, u]) => <tr key={p}><td>{p}</td><td>{u}</td></tr>)}</tbody>
             </table>
+            </div>
 
             <h3>MedHat ESP32 pins</h3>
-            <table className="docs-table">
+            <div className="docs-table-wrap">
+              <table className="docs-table">
               <thead><tr><th>GPIO</th><th>Use</th></tr></thead>
               <tbody>{MEDHAT_PINS.map(([p, u]) => <tr key={p}><td>{p}</td><td>{u}</td></tr>)}</tbody>
             </table>
+            </div>
 
             <h3>Wiring rules</h3>
             <ul>
@@ -238,7 +244,8 @@ npm start                # http://localhost:3000`)}
             <h2>9. Using the program</h2>
 
             <h3>Heart modes</h3>
-            <table className="docs-table">
+            <div className="docs-table-wrap">
+              <table className="docs-table">
               <thead><tr><th>Mode</th><th>Human button</th><th>LED</th><th>What happens</th></tr></thead>
               <tbody>
                 <tr><td>0 Normal</td><td>1</td><td>Green</td><td>Normal sinus rhythm. MedHat only listens.</td></tr>
@@ -247,6 +254,7 @@ npm start                # http://localhost:3000`)}
                 <tr><td>3 Complete heart block</td><td>4</td><td>Red 3</td><td>Atria and ventricle beat separately. MedHat paces both (DDDR).</td></tr>
               </tbody>
             </table>
+            </div>
             <p>Pick a mode with the four buttons at the top of the website, or press a button on the Human board. Both change the mode for every open page and for MedHat.</p>
 
             <h3>Pots</h3>
@@ -286,7 +294,8 @@ npm start                # http://localhost:3000`)}
 
           <section id="trouble" className="card docs-section">
             <h2>10. Troubleshooting</h2>
-            <table className="docs-table">
+            <div className="docs-table-wrap">
+              <table className="docs-table">
               <thead><tr><th>Problem</th><th>What to check</th></tr></thead>
               <tbody>
                 <tr><td>The website says &quot;Waiting for data&quot;</td><td>Is the server running? Are the PC and MedHat on the same WiFi? Does <code>SERVER_HOST</code> match the PC&apos;s IP?</td></tr>
@@ -299,6 +308,7 @@ npm start                # http://localhost:3000`)}
                 <tr><td>Nothing shows the cases</td><td>Open the page with <code>?demo</code> to check the website without the boards.</td></tr>
               </tbody>
             </table>
+            </div>
           </section>
         </main>
       </div>

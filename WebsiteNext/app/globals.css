@@ -441,3 +441,51 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .try-actions { flex-direction: column; width: 100%; align-items: stretch; }
   .try-actions .try-link { width: 100%; justify-content: center; }
 }
+
+/* ---- Responsive pass (all pages) ---- */
+/* Header and card heads wrap instead of pushing content off the screen */
+header { min-width: 0; }
+.card-head { flex-wrap: wrap; }
+.card-head > div { min-width: 0; flex: 1 1 220px; }
+.value { max-width: 100%; }
+.docs-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px; }
+.docs-table-wrap .docs-table { min-width: 320px; }
+.card { max-width: 100%; }
+.chart-box, .pulse-box { max-width: 100%; }
+
+@media (max-width: 600px) {
+  .pacer-stats { text-align: left; }
+  .pacer-stats .sub { white-space: normal; }
+  .card-head { gap: 8px; }
+  .rr-grid, .pacing-grid { grid-template-columns: 1fr; }
+  .rr-parts { grid-template-columns: 1fr; }
+  .case-card > summary { padding-right: 36px; }
+  .case-drop > summary { flex-wrap: wrap; row-gap: 4px; }
+  .case-drop-title { flex: 1 1 100%; }
+  .team-card { flex-basis: min(100%, 300px); }
+  .docs-figure img { min-width: 560px; }
+}
+
+/* Touch screens: bigger tap targets */
+@media (pointer: coarse) {
+  button, a.btn, .btn, .mode-tab, .try-link, .case-link, .team-links a, .carousel-controls button {
+    min-height: 44px;
+  }
+  .case-drop > summary, .case-card > summary { padding-top: 14px; padding-bottom: 14px; }
+}
+
+/* Very small phones (about 360px) */
+@media (max-width: 380px) {
+  main { padding-left: 10px; padding-right: 10px; }
+  header { padding-left: 10px; padding-right: 10px; }
+  .docs-layout { padding-left: 10px; padding-right: 10px; }
+  .value { font-size: 1.6rem; }
+  .tools button, .tools .btn { padding: 6px 9px; }
+}
+
+/* Large monitors: keep the content readable, not stretched */
+@media (min-width: 1600px) {
+  main { max-width: 1480px; margin: 0 auto; width: 100%; }
+  header { max-width: 1480px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+  .docs-layout, .team-page, .cases-page { max-width: 1480px; }
+}
