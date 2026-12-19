@@ -56,6 +56,15 @@ const float MB_D_HYST = 0.05f;
 const uint16_t MB_PR_MS = 250;               // fixed PR, 1st degree AV block (case)
 const float MB_QTC_MS = 440.0f;
 
+// ECG drawing only (no effect on the servos): every P wave must stand on a flat baseline.
+// The T wave of a beat is made to end at least this long before the next P wave starts, so a
+// P (blocked or not) never hides in the T wave. Without this, at 2:1 the RR is two P-P long,
+// Bazett gives a long QT and the blocked P landed right on the T peak: the strip looked like a
+// normal rhythm with a slightly bigger T. Now it is P - flat gap (no QRS) - next P.
+const float MB_T_GAP_MS = 30.0f;             // QT ends this long before the next P onset
+const float MB_MIN_QT_MS = 220.0f;           // own narrow beat
+const float MB_MIN_PACED_QT_MS = 300.0f;     // wide paced beat (its QRS alone is ~140 ms)
+
 const unsigned long MB_FUSION_MS = 40;            // V pace this close before the own QRS: pseudofusion
 const unsigned long MB_ATRIAL_REFRACTORY_MS = 300;
 const unsigned long MB_VENT_REFRACTORY_MS = 300;
@@ -104,12 +113,21 @@ unsigned long mbVMove() {
   return (unsigned long)constrain(room, 80L, (long)MB_V_MOVE);
 }
 
+// QT to draw for a QRS that starts at qrsAt: Bazett, but short enough that the T wave is over
+// before the next P wave (mbNextAtrial is already scheduled when a beat is published).
+// Drawing only: the servo times are not touched.
+float mbFitQt(float qt, unsigned long qrsAt, float minQt) {
+  float room = (float)(long)(mbNextAtrial - qrsAt) - MB_T_GAP_MS;
+  if (qt > room) qt = room;
+  return qt < minQt ? minQt : qt;
+}
+
 // Wide paced QRS at t (the ventricle was paced)
 void mbPacedVentricularBeat(unsigned long t) {
   unsigned long rr = t - mbLastQrs;
   mbBeat.conducted = false;                        // the P before it (if any) gets no own QRS now
-  ecgPublishPacedBeat(mbBeat, mbPrevBeat, t, 0,
-                      (uint16_t)ecgQtMs(MB_QTC_MS + 40.0f, (float)rr), false, ECG_PACE_VENT);
+  float qt = mbFitQt(ecgQtMs(MB_QTC_MS + 40.0f, (float)rr), t, MB_MIN_PACED_QT_MS);
+  ecgPublishPacedBeat(mbBeat, mbPrevBeat, t, 0, (uint16_t)qt, false, ECG_PACE_VENT);
   mbLastQrs = t;
   servoBeat(ventricleServo, mbVMove());
 }
@@ -132,8 +150,8 @@ void mbAtrialBeat(unsigned long pAt, bool paced) {
 
   unsigned long qrsAt = pAt + MB_PR_MS;
   unsigned long rr = qrsAt - mbLastQrs;            // RR before this beat sets its QT
-  ecgPublishPacedBeat(mbBeat, mbPrevBeat, pAt, MB_PR_MS,
-                      (uint16_t)ecgQtMs(MB_QTC_MS, (float)rr), conducted,
+  float qt = mbFitQt(ecgQtMs(MB_QTC_MS, (float)rr), qrsAt, MB_MIN_QT_MS);
+  ecgPublishPacedBeat(mbBeat, mbPrevBeat, pAt, MB_PR_MS, (uint16_t)qt, conducted,
                       paced ? ECG_PACE_ATRIAL : ECG_PACE_NONE);
   mbLastAtrial = pAt;
 
@@ -221,10 +239,25 @@ void mobitzHeart() {
 }
 
 // ---- ECG ----
-// P wave about twice the normal one (~0.2 mV on the website): a blocked P that sits on the
-// T wave is then still visible as a bump on top of the T.
+// P wave about twice the normal one (~0.2 mV on the website), so it is easy to see. It always
+// stands on a flat baseline now (mbFitQt ends the T wave before it); a blocked P is followed by
+// nothing: a flat gap where the QRS would be.
 float mbP(float t) {
   return ecgFlatBump(t, 0.16f, 50.0f, 15.0f);
+}
+
+// Narrow QRS + T of a conducted beat. Same QRS as ecgNarrowQrsT(); the T is narrower when the QT
+// had to be shortened (mbFitQt) so it still ends at the QT and leaves the baseline flat before the
+// next P. At a normal QT (sigma 40) it is exactly the shared shape (T peak 110 ms before the QT end).
+float mbNarrowQrsT(float t, float qtMs) {
+  if (t < -10.0f) return 0.0f;
+  float s = constrain(0.1f * qtMs, 22.0f, 40.0f);
+  float v = 0.0f;
+  v += ecgFlatBump(t, -0.05f, 10.0f, 5.0f);              // Q
+  v += ecgFlatBump(t,  0.60f, 25.0f, 7.0f);              // R
+  v += ecgFlatBump(t, -0.12f, 40.0f, 5.0f);              // S
+  v += ecgFlatBump(t,  0.14f, qtMs - 2.75f * s, s);      // T
+  return v;
 }
 
 // Normal P wave on every atrial beat (own or paced; they look the same here, the pacing
@@ -235,7 +268,7 @@ float mbBeatLevel(const volatile EcgBeat &b, unsigned long now) {
   float t = (float)(now - b.pMs);
   if (b.pace == ECG_PACE_VENT) return ecgPacedQrsT(t, b.qtMs);
   float v = mbP(t);
-  if (b.conducted) v += ecgNarrowQrsT(t - b.prMs, b.qtMs);
+  if (b.conducted) v += mbNarrowQrsT(t - b.prMs, b.qtMs);
   return v;
 }
 

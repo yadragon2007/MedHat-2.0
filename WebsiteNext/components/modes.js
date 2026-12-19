@@ -89,7 +89,7 @@ export const MODES = [
     ecg: [
       "P waves at a regular rate: 70 bpm at rest, up to 120 bpm with sweat, fever or low blood pressure (his sinus node is healthy).",
       "The PR interval is long (250 ms, first degree block) and the same on every conducted beat. It never grows longer first (not Wenckebach).",
-      "Some P waves are not conducted (a P with no QRS). The block gets worse with demand: 4:3 at rest, 3:2 with moderate demand, 2:1 with high demand (the case's baseline strip). In 2:1 the blocked P sits on the T wave.",
+      "Some P waves are not conducted (a P with no QRS). The block gets worse with demand: 4:3 at rest, 3:2 with moderate demand, 2:1 with high demand (the case's baseline strip). Every P wave is visible: a blocked P comes after the T wave and is followed by a flat gap where the QRS is missing.",
       "Without the pacemaker the ventricle stays at about 50 to 60 bpm whatever the body asks for.",
       "Case settings: every P wave is followed 150 ms later by a pacing spike and a wide paced QRS with an inverted T: all beats wide and evenly spaced. With VIP on, 3 beats every 30 s are pseudo-fusion (the spike lands on his own narrow QRS, 250 ms after the P).",
       "Blocked-only setting: conducted beats stay narrow; only the blocked P waves get a spike and a wide paced QRS.",
@@ -234,6 +234,26 @@ const qrst = (dt) =>
 // Wide ventricular paced beat (spike, then a broad QRS and a late T)
 const pacedQrst = (dt) =>
   gauss(dt, 0.9, 30, 22) + gauss(dt, -0.35, 85, 20) + gauss(dt, -0.3, 320, 60);
+
+// Mode 2 (Mobitz II), like Human Mode3_MobitzII.ino (mbFitQt): the T wave must be over before the
+// next P wave, so every P (blocked or not) stands on a flat baseline instead of hiding in the T.
+// room = ms from the QRS onset to the next P onset. The T keeps its normal shape when it fits,
+// otherwise it ends earlier and gets narrower. Drawing only: the beat times do not change.
+const MB_T_GAP = 40; // T over this long before the next P onset (the demo P starts ~0 ms before its onset)
+const fitT = (room, center, width, minW) => {
+  const end = Math.max(room - MB_T_GAP, 3 * minW);
+  if (center + 2 * width <= end) return [center, width];
+  const w = Math.max(minW, Math.min(width, end * 0.15));
+  return [end - 2 * w, w];
+};
+const qrstFit = (dt, room) => {
+  const [c, w] = fitT(room, 260, 55, 22);
+  return gauss(dt, -0.1, -28, 8) + gauss(dt, 1.2, 0, 10) + gauss(dt, -0.25, 28, 9) + gauss(dt, 0.3, c, w);
+};
+const pacedQrstFit = (dt, room) => {
+  const [c, w] = fitT(room, 320, 60, 30);
+  return gauss(dt, 0.9, 30, 22) + gauss(dt, -0.35, 85, 20) + gauss(dt, -0.3, c, w);
+};
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -496,6 +516,7 @@ export function createDemoHeart(modeId, onPace, getVitals, getPacerConfig) {
           }
         }
         mbAvNow = av;
+        const nextP = a + 60000 / (70 + 50 * rr.d);
         events.push({ type: "P", t: a });
         paceQueue.push({ t: a, ev: "AS", mode: "DDD" });
         paced.as++;
@@ -506,21 +527,21 @@ export function createDemoHeart(modeId, onPace, getVitals, getPacerConfig) {
         // not before his QRS starts lands on it (pseudo-fusion); a pace due later is inhibited.
         if (conductedBeat && vAt >= a + M.pr && vAt < a + M.pr + 40) {
           // pseudo-fusion: his own narrow QRS, with the pacing spike on it (VIP beats)
-          events.push({ type: "V", t: a + M.pr });
+          events.push({ type: "V", t: a + M.pr, room: nextP - (a + M.pr) });
           paceQueue.push({ t: vAt, ev: "VP", mode: "DDD" });
           noteV(a + M.pr, true);
           mbLastV = a + M.pr;
         } else if (!conductedBeat || vAt < a + M.pr) {
-          events.push({ type: "W", t: vAt });
+          events.push({ type: "W", t: vAt, room: nextP - vAt });
           paceQueue.push({ t: vAt, ev: "VP", mode: "DDD" });
           noteV(vAt, true);
           mbLastV = vAt;
         } else {
-          events.push({ type: "V", t: a + M.pr });
+          events.push({ type: "V", t: a + M.pr, room: nextP - (a + M.pr) });
           noteV(a + M.pr, false);
           mbLastV = a + M.pr;
         }
-        nextA = a + 60000 / (70 + 50 * rr.d);
+        nextA = nextP;
       } else {
         return; // Mode 3 runs in hbRun()
       }
@@ -553,7 +574,9 @@ export function createDemoHeart(modeId, onPace, getVitals, getPacerConfig) {
     for (const e of events) {
       const dt = t - e.t;
       if (dt < -200 || dt > 900) continue;
-      y += e.type === "P" ? pWave(dt) : e.type === "W" ? pacedQrst(dt) : qrst(dt);
+      if (e.type === "P") y += pWave(dt);
+      else if (e.type === "W") y += e.room ? pacedQrstFit(dt, e.room) : pacedQrst(dt);
+      else y += e.room ? qrstFit(dt, e.room) : qrst(dt);
     }
     return y;
   };
