@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import TeamCarousel from "./TeamCarousel";
+import SiteFooter from "./SiteFooter";
 
 // Team cover photo: public/team/cover.jpg. If the file is missing, a plain banner is shown instead.
 function CoverImage() {
@@ -55,6 +56,7 @@ export default function TeamPage() {
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
           <Link className="btn" href="/cases">Case studies</Link>
+          <Link className="btn" href="/">Back to monitor</Link>
         </div>
       </header>
 
@@ -99,6 +101,7 @@ export default function TeamPage() {
           </section>
         </div>
       </main>
+      <SiteFooter />
     </>
   );
 }

@@ -298,8 +298,9 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .carousel-controls button { min-width: 44px; min-height: 44px; font-size: 1.1rem; }
 .team-track {
   list-style: none; margin: 0; padding: 4px 2px 14px; display: flex; gap: 14px;
-  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin;
+  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
 }
+.team-track::-webkit-scrollbar { display: none; }
 .team-track:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .team-card {
   flex: 0 0 min(100%, 260px); scroll-snap-align: start; box-sizing: border-box;
@@ -365,3 +366,13 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .bottom-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 .case-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+
+/* Site footer (shared by every page) */
+.site-footer {
+  padding: 18px clamp(14px, 3vw, 32px) 28px; text-align: center; font-size: .9rem; color: var(--muted);
+  border-top: 1px solid var(--line); margin-top: 8px;
+}
+.site-footer p { margin: 0; line-height: 1.6; }
+.site-footer a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.site-footer a:hover { opacity: .8; }
+.site-footer a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

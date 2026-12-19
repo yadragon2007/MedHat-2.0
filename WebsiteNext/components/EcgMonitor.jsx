@@ -7,6 +7,7 @@ import { io } from "socket.io-client";
 import { createBeatDetector } from "./bpm";
 import { MODES, MOBITZ_PACER, CHB_PACER, modeById, createDemoHeart } from "./modes";
 import { RATE_RESPONSE, ALARM_LIMITS, activeAlarms } from "./rateResponse";
+import SiteFooter from "./SiteFooter";
 
 Chart.register(LineController, LineElement, PointElement, LinearScale);
 
@@ -819,6 +820,7 @@ export default function EcgMonitor() {
         )}
 
       </main>
+      <SiteFooter />
     </>
   );
 }

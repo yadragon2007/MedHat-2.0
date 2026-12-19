@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MODES } from "./modes";
 import { GENERAL_USE_CASES, CASE_USE_CASES } from "./caseUseCases";
+import SiteFooter from "./SiteFooter";
 
 // All case studies on one page (/cases), with what each heart mode is used for.
 // Responsive: one column on phones, two columns of details on wider screens.
@@ -38,11 +39,25 @@ export default function CaseStudies() {
           <button type="button" onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
+          <Link className="btn" href="/">Back to monitor</Link>
         </div>
       </header>
 
       <main className="cases-page">
-       
+        <p className="cases-intro">
+          The Human ESP32 can play four heart rhythms. Modes 1 to 3 copy real published patient cases, and
+          MedHat applies the same pacemaker settings as the doctors did. This page explains each case and
+          what it is used for. Educational simulation, not a medical device.
+        </p>
+
+        <nav className="case-jump" aria-label="Jump to a case">
+          {MODES.map((m) => (
+            <a key={m.id} href={"#" + m.key} className={"mode-tab " + m.severity}>
+              <strong>{m.tab}</strong>
+              <span>{m.title}</span>
+            </a>
+          ))}
+        </nav>
 
         <section className="card">
           <h2>What the case studies are used for</h2>
@@ -58,6 +73,7 @@ export default function CaseStudies() {
 
         {MODES.map((m) => <CaseCard key={m.id} mode={m} uc={CASE_USE_CASES[m.id]} />)}
       </main>
+      <SiteFooter />
     </>
   );
 }
