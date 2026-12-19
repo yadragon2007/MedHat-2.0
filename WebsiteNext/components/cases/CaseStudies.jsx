@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { MODES } from "./modes";
+import { MODES } from "../shared/modes";
 import { GENERAL_USE_CASES, CASE_USE_CASES } from "./caseUseCases";
-import SiteFooter from "./SiteFooter";
+import SiteFooter from "../SiteFooter";
 
 // All case studies on one page (/cases), with what each heart mode is used for.
 // Responsive: one column on phones, two columns of details on wider screens.
@@ -44,11 +44,13 @@ export default function CaseStudies() {
       </header>
 
       <main className="cases-page">
+      <section className="card">
         <p className="cases-intro">
           The Human ESP32 can play four heart rhythms. Modes 1 to 3 copy real published patient cases, and
           MedHat applies the same pacemaker settings as the doctors did. This page explains each case and
           what it is used for. Educational simulation, not a medical device.
         </p>
+      </section>
 
         {/* <nav className="case-jump" aria-label="Jump to a case">
           {MODES.map((m) => (

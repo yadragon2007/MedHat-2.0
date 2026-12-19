@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import TeamCarousel from "./TeamCarousel";
-import SiteFooter from "./SiteFooter";
+import SiteFooter from "../shared/SiteFooter";
 
 // Team cover photo: public/team/cover.jpg. If the file is missing, a plain banner is shown instead.
 function CoverImage() {
