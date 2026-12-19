@@ -9,6 +9,9 @@
 //   no mode selected        -> 0 V
 
 const unsigned long ECG_PLOT_INTERVAL = 5;  // ms between Serial Plotter samples
+// false = no ECG numbers on Serial, so the [mb] / [mobitz] / [pace] debug lines are easy to read.
+// Set back to true for the Serial Plotter.
+const bool ECG_SERIAL_PLOT = false;
 
 // ---- Waveform helpers the mode files can use ----
 
@@ -134,7 +137,7 @@ void ecgTask(void *param) {
 // ECG sample for the Serial Plotter (0..4095). Called from loop() and moveServo().
 void ecgPlotTick() {
   static unsigned long lastPlot = 0;
-  if (currentMode == MODE_NONE) return;
+  if (!ECG_SERIAL_PLOT || currentMode == MODE_NONE) return;
   unsigned long now = millis();
   if (now - lastPlot < ECG_PLOT_INTERVAL) return;
   lastPlot = now;

@@ -4,35 +4,27 @@
 // Vitals: "Case 2: Mobitz II" in pacemaker_vitals_parameters.md.
 //
 // What stays from the case study (it is the same ECG at every demand level):
-//   * 1st degree AV block underneath: PR 250 ms, the SAME on every conducted beat,
+//   * Normal PR on conducted beats: 160 ms (the case had 250 ms; project choice: P close to the
+//     QRS, as asked), the SAME on every conducted beat,
 //     before and after a dropped one (Mobitz II, never Wenckebach).
 //   * Narrow QRS on conducted beats.
 //   * Some P waves are simply not conducted: a lone P wave with no QRS after it.
 //
-// What the vitals pots change (Vitals.ino: sweat GPIO34, systolic BP GPIO35, temperature GPIO32
+// The rhythm (the vitals pots are only read for the [mobitz] log now; Vitals.ino: GPIO34 / 35 / 32
 // -> demand index D = 0.5*sweat + 0.3*tempNorm + 0.2*lowBP, 0..1):
-//   1. The sinus node is healthy, so the atrial (P wave) rate follows D normally:
-//        atrial BPM = 70 + 50 x D            (70 at rest .. 120 at D = 1)
-//   2. The block is infranodal, so it gets worse as the rate rises:
-//        D < 0.30          4:3  (every 4th P blocked)   rest
-//        0.30 <= D < 0.60  3:2  (every 3rd P blocked)   moderate demand
-//        D >= 0.60         2:1  (every 2nd P blocked)   high demand, = the case's baseline strip
-//      Going back down needs D 0.05 lower (hysteresis), so the ratio doesn't flicker on a noisy pot.
-//      The ratio only changes at the start of a new block cycle.
-//   3. Because P waves are dropped, the ventricle never keeps up with the atrium:
-//        ventricular BPM = atrial BPM x (N-1)/N
-//        rest     D = 0    : 70 atrial, 4:3 -> 52.5 ventricular
-//        low BP   BP 80    : D = 0.2 -> 80 atrial, 4:3 -> 60 ventricular
-//        moderate D = 0.45 : 92.5 atrial, 3:2 -> ~62 ventricular
-//        high     D = 0.8  : 110 atrial, 2:1 -> 55 ventricular
-//        max      D = 1    : 120 atrial, 2:1 -> 60 ventricular
-//      The ventricular rate stays ~50-60 whatever the body asks for: the pacemaker has to fill
-//      the dropped beats.
+//   1. The P wave rate is FIXED at 70 BPM (P every 857 ms). The pots do not change it any more.
+//   2. The block itself is FIXED 4:3 at every rate: three normal beats (P, PR 160 ms, QRS, T),
+//      then a P wave in its normal place with NO QRS after it (a flat gap), then it repeats.
+//        P  P  P  P  | P  P  P  P  | ...
+//        C  C  C  B  | C  C  C  B       C = conducted, B = blocked
+//   3. So the ventricle beats 3 times for every 4 P waves:
+//        ventricular BPM = atrial BPM x 3/4    (rest: 70 atrial -> 52.5 ventricular)
+//      The pacemaker (MedHat, blocked-only setting) paces only after the blocked P.
 //
 // Pacing (the MedHat is his DDD pacemaker; in the case: lower rate 60, sensed AV 150 ms,
 // paced AV 180 ms). Inputs from PacingInputs.ino:
 //   * Ventricular pace (GPIO22): if it comes before the own QRS would start (more than 40 ms
-//     before P + 250), it captures: wide paced QRS + ventricle servo, and the own conducted
+//     before P + 160), it captures: wide paced QRS + ventricle servo, and the own conducted
 //     QRS of that P does not come (the ventricle is refractory). On a BLOCKED P this restores
 //     the dropped beat. If it comes within 40 ms of the own QRS or after it, it does nothing
 //     (pseudofusion: the spike lands on a normal narrow QRS, as in the case's Figure 2).
@@ -49,11 +41,16 @@ const int MB_JITTER_BPM = 0;                 // +- BPM beat to beat (0: steady P
 const float MB_MIN_BPM = 60.0f;
 const float MB_MAX_BPM = 120.0f;             // a conducted beat (PR + ventricle) must fit before the next P
 
-const float MB_D_TO_3_2 = 0.30f;             // D where 4:3 becomes 3:2
-const float MB_D_TO_2_1 = 0.60f;             // D where 3:2 becomes 2:1
-const float MB_D_HYST = 0.05f;
+const int MB_RATIO = 4;                      // fixed 4:3 block: every 4th P wave is not conducted
 
-const uint16_t MB_PR_MS = 250;               // fixed PR, 1st degree AV block (case)
+// Serial logs (debug only, no effect on the servos or the ECG). [mobitz] summary every 5 s:
+const bool MB_LOG = true;
+// One line per event, to compare with the website strip (times are this board's millis()):
+//   [mb] 123456 P C   = P wave, conducted (own QRS 160 ms later)    [mb] 123456 P B = blocked P
+//   [mb] 123456 V pace CAPTURED / IGNORED (why)                     [mb] 123456 A pace ...
+const bool MB_LOG_EVENTS = true;
+
+const uint16_t MB_PR_MS = 160;               // fixed normal PR (P onset -> QRS onset)
 const float MB_QTC_MS = 440.0f;
 
 // ECG drawing only (no effect on the servos): every P wave must stand on a flat baseline.
@@ -63,13 +60,12 @@ const float MB_QTC_MS = 440.0f;
 // normal rhythm with a slightly bigger T. Now it is P - flat gap (no QRS) - next P.
 const float MB_T_GAP_MS = 30.0f;             // QT ends this long before the next P onset
 const float MB_MIN_QT_MS = 220.0f;           // own narrow beat
-const float MB_MIN_PACED_QT_MS = 300.0f;     // wide paced beat (its QRS alone is ~140 ms)
 
 const unsigned long MB_FUSION_MS = 40;            // V pace this close before the own QRS: pseudofusion
 const unsigned long MB_ATRIAL_REFRACTORY_MS = 300;
 const unsigned long MB_VENT_REFRACTORY_MS = 300;
 
-const unsigned long MB_A_MOVE = 90;          // each way -> 180 ms atrial contraction
+const unsigned long MB_A_MOVE = 70;          // each way -> 140 ms atrial contraction, over before the QRS at 160 ms
 const unsigned long MB_V_MOVE = 125;         // each way -> 250 ms ventricular contraction (less at high rates)
 
 // Rhythm state (main loop only)
@@ -78,8 +74,9 @@ unsigned long mbNextAtrial = 0;              // scheduled millis() of the next s
 unsigned long mbLastAtrial = 0;              // last P wave, own or paced
 unsigned long mbLastQrs = 0;                 // last ventricular beat, own or paced
 unsigned long mbInterval = 857;              // P to P interval now (ms)
-int mbRatio = 4;                             // N of N:(N-1) conduction: 4 = 4:3, 3 = 3:2, 2 = 2:1
+int mbRatio = MB_RATIO;                      // N of N:(N-1) conduction, always 4 (4:3)
 int mbPos = 0;                               // P wave number in the cycle, 0 .. mbRatio-1 (the last is blocked)
+char mbLastP[17] = "";                       // last P waves for the [mobitz] log: C conducted, B blocked
 
 // Shared with the ECG task (core 0): the current and the previous beat
 volatile EcgBeat mbBeat = { 0, 0, 0, false, false, ECG_PACE_NONE };
@@ -89,22 +86,15 @@ void mobitzReset() {
   mbInitialized = false;
   mbBeat.valid = false;
   mbPrevBeat.valid = false;
+  mbLastP[0] = 0;
   clearPacingInputs();
 }
 
-// Block ratio for demand d, starting from the current one (hysteresis on the way down)
-int mbRatioFor(float d, int cur) {
-  if (d >= MB_D_TO_2_1) return 2;
-  if (cur == 2 && d >= MB_D_TO_2_1 - MB_D_HYST) return 2;
-  if (d >= MB_D_TO_3_2) return 3;
-  if (cur <= 3 && d >= MB_D_TO_3_2 - MB_D_HYST) return 3;
-  return 4;
-}
-
 // Atrial rate for demand d (BPM, with jitter)
+// Fixed 70 BPM now (asked for a plain, regular strip): the pots / demand D no longer change it.
 float mbAtrialBpm(float d) {
-  float bpm = MB_REST_BPM + MB_DEMAND_GAIN_BPM * d + random(-MB_JITTER_BPM, MB_JITTER_BPM + 1);
-  return constrain(bpm, MB_MIN_BPM, MB_MAX_BPM);
+  (void)d;
+  return MB_REST_BPM;
 }
 
 // Ventricle servo time each way: shorter at high rates so it is back at rest before the next P
@@ -126,7 +116,7 @@ float mbFitQt(float qt, unsigned long qrsAt, float minQt) {
 void mbPacedVentricularBeat(unsigned long t) {
   unsigned long rr = t - mbLastQrs;
   mbBeat.conducted = false;                        // the P before it (if any) gets no own QRS now
-  float qt = mbFitQt(ecgQtMs(MB_QTC_MS + 40.0f, (float)rr), t, MB_MIN_PACED_QT_MS);
+  float qt = mbFitQt(ecgQtMs(MB_QTC_MS, (float)rr), t, MB_MIN_QT_MS);   // drawn narrow, like his own beats
   ecgPublishPacedBeat(mbBeat, mbPrevBeat, t, 0, (uint16_t)qt, false, ECG_PACE_VENT);
   mbLastQrs = t;
   servoBeat(ventricleServo, mbVMove());
@@ -136,17 +126,45 @@ void mbPacedVentricularBeat(unsigned long t) {
 bool mbTakeVentPace() {
   unsigned long t;
   if (!takeVentricularPace(t)) return false;
-  if ((long)(t - mbLastQrs) < (long)MB_VENT_REFRACTORY_MS) return false;   // no capture
+  if ((long)(t - mbLastQrs) < (long)MB_VENT_REFRACTORY_MS) {                 // no capture
+    if (MB_LOG_EVENTS) Serial.printf("[mb] %lu V pace IGNORED: %ld ms after the last QRS (refractory)\n", t, (long)(t - mbLastQrs));
+    return false;
+  }
+  if (MB_LOG_EVENTS) Serial.printf("[mb] %lu V pace CAPTURED: narrow paced QRS, %ld ms after the last P\n", t, (long)(t - mbLastAtrial));
   mbPacedVentricularBeat(t);
   return true;
 }
 
-// One P wave at pAt (own or paced). Conducted -> own narrow QRS at pAt + 250 ms,
+// ---- Serial check of the rhythm (debug only, no effect on servos or ECG) ----
+// Every 5 s: "[mobitz] D 0.97 (sweat 98 %, BP 75, temp 40.1) atrial 118 BPM, block 4:3, last P: CCCBCCCB"
+// C = conducted P (QRS follows), B = blocked P (no QRS). The atrium servo moves on every letter,
+// the ventricle servo only on C. If the strip on the website does not show a lone P for every B,
+// the board is not running this code.
+
+void mbLogBeat(bool conducted) {
+  size_t n = strlen(mbLastP);
+  if (n >= 16) { memmove(mbLastP, mbLastP + 1, 15); n = 15; }
+  mbLastP[n] = conducted ? 'C' : 'B';
+  mbLastP[n + 1] = 0;
+}
+
+void mbLogUpdate() {
+  if (!MB_LOG) return;
+  static unsigned long last = 0;
+  if (millis() - last < 5000) return;
+  last = millis();
+  const Vitals &v = vitalsUpdate();
+  Serial.printf("[mobitz] D %.2f (sweat %.0f %%, BP %.0f, temp %.1f) atrial %.0f BPM, block %d:%d, last P: %s\n",
+                v.demand, v.sweat, v.pressure, v.temp, 60000.0f / (float)mbInterval, mbRatio, mbRatio - 1, mbLastP);
+}
+
+// One P wave at pAt (own or paced). Conducted -> own narrow QRS at pAt + 160 ms,
 // unless a ventricular pace gets there first.
 void mbAtrialBeat(unsigned long pAt, bool paced) {
-  if (mbPos == 0) mbRatio = mbRatioFor(vitalsUpdate().demand, mbRatio);   // new cycle
   bool conducted = mbPos < mbRatio - 1;            // the last P of the cycle is blocked
   mbPos = (mbPos + 1) % mbRatio;
+  mbLogBeat(conducted);
+  if (MB_LOG_EVENTS) Serial.printf("[mb] %lu P %c%s\n", pAt, conducted ? 'C' : 'B', paced ? " (atrial pace)" : "");
 
   unsigned long qrsAt = pAt + MB_PR_MS;
   unsigned long rr = qrsAt - mbLastQrs;            // RR before this beat sets its QT
@@ -155,10 +173,10 @@ void mbAtrialBeat(unsigned long pAt, bool paced) {
                       paced ? ECG_PACE_ATRIAL : ECG_PACE_NONE);
   mbLastAtrial = pAt;
 
-  servoBeat(atriumServo, MB_A_MOVE);               // 180 ms
+  servoBeat(atriumServo, MB_A_MOVE);               // 140 ms (+ up to 20 ms servo loop overshoot)
   if (modeChanged || !conducted) return;           // blocked: P wave, no ventricular beat
 
-  // Rest of the 250 ms PR. A ventricular pace that comes early enough captures instead.
+  // Rest of the 160 ms PR. A ventricular pace that comes early enough captures instead.
   unsigned long t;
   while ((long)(millis() - qrsAt) < 0) {
     if (peekVentricularPace(t) && (long)(qrsAt - t) > (long)MB_FUSION_MS) {
@@ -182,7 +200,7 @@ void mobitzHeart() {
   if (!mbInitialized) {
     mbInitialized = true;
     float d = vitalsUpdate().demand;
-    mbRatio = mbRatioFor(d, 4);
+    mbRatio = MB_RATIO;
     mbPos = 0;
     mbInterval = (unsigned long)(60000.0f / mbAtrialBpm(d));
     mbNextAtrial = millis();
@@ -194,6 +212,7 @@ void mobitzHeart() {
 
   float d = vitalsUpdate().demand;                 // keep the smoothed pot values fresh between beats
   pacingInputsDebug();                             // "[pace] ..." line every 5 s (PacingInputs.ino)
+  mbLogUpdate();                                   // "[mobitz] ..." line every 5 s (rhythm check)
 
   // Wiring check: the green LED flashes on every ventricular pulse that reaches GPIO22
   static uint32_t seenV = 0;
@@ -220,7 +239,17 @@ void mobitzHeart() {
   bool sinusDue = (long)(millis() - mbNextAtrial) >= 0;
   if (paceA && (!sinusDue || (long)(paceAt - mbNextAtrial) < 0)) {
     clearAtrialPace();
-    if ((long)(paceAt - mbLastAtrial) < (long)MB_ATRIAL_REFRACTORY_MS) return;   // no capture
+    // An "atrial pace" within 40 ms of a ventricular pulse is the V pulse leaking onto GPIO21
+    // (crosstalk on the wires / ground). The MedHat never sends both together: ignore it.
+    unsigned long lastV = lastVentPaceAt();
+    if (ventPaceCount() > 0 && labs((long)(paceAt - lastV)) < 40) {
+      if (MB_LOG_EVENTS) Serial.printf("[mb] %lu A pace IGNORED: %ld ms from a V pace (crosstalk?)\n", paceAt, (long)(paceAt - lastV));
+      return;
+    }
+    if ((long)(paceAt - mbLastAtrial) < (long)MB_ATRIAL_REFRACTORY_MS) {         // no capture
+      if (MB_LOG_EVENTS) Serial.printf("[mb] %lu A pace IGNORED: %ld ms after the last P (refractory)\n", paceAt, (long)(paceAt - mbLastAtrial));
+      return;
+    }
     mbInterval = (unsigned long)(60000.0f / mbAtrialBpm(d));
     mbNextAtrial = paceAt + mbInterval;            // sinus node reset by the paced P
     atrialSensePulseAt(mbNextAtrial);              // pulse exactly when the next sinus P starts
@@ -262,11 +291,13 @@ float mbNarrowQrsT(float t, float qtMs) {
 
 // Normal P wave on every atrial beat (own or paced; they look the same here, the pacing
 // spike comes from the MedHat on the shared ECG line). Narrow QRS + T only on conducted
-// beats, always 250 ms after the P. Wide paced QRS + discordant T on ventricular paces.
+// beats, always 160 ms after the P. Ventricular paces: the same narrow QRS + T at the pace.
 float mbBeatLevel(const volatile EcgBeat &b, unsigned long now) {
   if (!b.valid || (long)(now - b.pMs) < 0) return 0.0f;
   float t = (float)(now - b.pMs);
-  if (b.pace == ECG_PACE_VENT) return ecgPacedQrsT(t, b.qtMs);
+  // Paced ventricular beat: drawn as a narrow, tall QRS + upright T, the same shape as his own
+  // conducted beat (asked for: a thin R, not the wide LBBB-like paced complex). Starts at the pace.
+  if (b.pace == ECG_PACE_VENT) return mbNarrowQrsT(t, b.qtMs);
   float v = mbP(t);
   if (b.conducted) v += mbNarrowQrsT(t - b.prMs, b.qtMs);
   return v;

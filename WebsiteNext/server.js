@@ -30,7 +30,7 @@ app.prepare().then(() => {
   // false = pace blocked P waves only. vip = the case's VIP algorithm (pseudo-fusion every 30 s).
   // Mode 3 (complete heart block): chbLrl = lower rate 60 (the case as first programmed) or 65 (the case's fix),
   // chbVsp = ventricular safety pacing (on in the case), chbOn = pacemaker on/off.
-  let pacerConfig = { exact: true, vip: true, chbLrl: 60, chbVsp: true, chbOn: true };
+  let pacerConfig = { exact: false, vip: true, chbLrl: 60, chbVsp: true, chbOn: true };
 
   io.on("connection", (socket) => {
     console.log(`connected: ${socket.id} (${socket.handshake.address})`);

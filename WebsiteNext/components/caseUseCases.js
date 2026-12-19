@@ -54,10 +54,10 @@ export const CASE_USE_CASES = {
     ],
   },
   2: {
-    summary: "Some P waves suddenly fail to reach the ventricle, with no warning. A DDD pacemaker paces the ventricle after every P wave.",
+    summary: "Some P waves suddenly fail to reach the ventricle, with no warning. A DDD pacemaker paces the ventricle only after a P wave with no QRS.",
     useCases: [
       "Teach Mobitz type II: a fixed PR on every conducted beat, then a P wave with no QRS. Compare it with Wenckebach, where the PR grows first.",
-      "Show that the block worsens with demand: 4:3 at rest, 3:2, then 2:1 when sweat, fever or low blood pressure push his sinus rate up.",
+      "Show the 4:3 pattern: three normal beats, then a P wave with no QRS after it, and the pacemaker pulse that comes only after that P.",
       "Show DDD tracking: the ventricle follows his own atrial rate up to 120 bpm, so blocked beats no longer slow the heart.",
       "Compare the case's settings (every beat paced at 150 ms) with the blocked-beats-only option, where conducted beats stay narrow.",
       "Explain pseudo-fusion: with VIP on, 3 beats every 30 s show a spike on his own QRS. It looks like a fault but is normal device behaviour.",
@@ -70,19 +70,18 @@ export const CASE_USE_CASES = {
     ],
   },
   3: {
-    summary: "No signal reaches the ventricle at all. Atria and ventricles beat on their own. A DDDR pacemaker pairs them again.",
+    summary: "No signal reaches the ventricle at all. Atria and ventricles beat on their own. A DDDR pacemaker paces the ventricle after every P wave.",
     useCases: [
-      "Teach complete heart block: P waves and QRS complexes each keep their own rate, so the PR changes on every beat (AV dissociation).",
-      "Explain pseudofusion and safety pacing with the real case: at lower rate 60 the spikes land on her own QRS and look like a malfunction.",
-      "Show how the doctors fixed it: raising the lower rate to 65 takes over the rhythm and gives clean A-V sequential pacing.",
-      "Switch the pacemaker off to show the untreated block, then on again to show what it changes.",
-      "Show DDDR rate response: sweat, fever and low blood pressure raise both her sinus rate and the pacing rate.",
+      "Teach complete heart block: P waves (70 bpm) and QRS complexes (40 bpm escape) each keep their own rate, so the PR changes on every beat (AV dissociation).",
+      "Show the one pacing rule: after every P wave the pacemaker waits 150 ms. Her own QRS first means no pulse; no QRS means a ventricular pulse.",
+      "Switch the pacemaker off to show the untreated block, then on again: every P wave gets a spike and a narrow QRS, and the slow escape disappears.",
+      "Show DDDR rate response: sweat, fever and low blood pressure raise the sensor rate, and above 70 bpm the pacemaker paces the atrium too.",
     ],
     tryIt: [
-      "Press Mode 3 and compare the P waves with the QRS complexes: they do not line up.",
-      "On the DDDR card, pick Case: lower rate 60 and look for spikes right on her narrow QRS.",
-      "Pick Case fix: lower rate 65: every beat becomes an atrial pulse, then a ventricular pulse 180 ms later.",
-      "Turn safety pacing off, then switch the pacemaker off, and compare the ECG each time.",
+      "Press Mode 3 with the pacemaker off and compare the P waves with the QRS complexes: they do not line up.",
+      "Switch the pacemaker on: every P wave is followed 150 ms later by a thin orange ventricular pulse and a narrow QRS.",
+      "Watch the Pulses held back tile: it counts the beats where her own QRS came first and no pulse was sent.",
+      "Raise the sweat pot: the pacing rate climbs and blue atrial pulses appear before each ventricular pulse.",
     ],
   },
 };

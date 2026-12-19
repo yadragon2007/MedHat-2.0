@@ -1,54 +1,68 @@
 // ===================== Mode 4: Complete heart block (3rd degree AV block) =====================
 // Button 4, red LED 3. Website "Mode 3", MedHat case 3 (Mode3_CompleteHeartBlock.ino).
 // Case study: mode4-ecg/CaseStudy_Complete_Heart_block.pdf
-// (Akbarzadeh MA et al. Pseudofusion in a dual chamber pacemaker. J Arrhythm 2015).
+// (Akbarzadeh MA et al. Pseudofusion in a dual chamber pacemaker. J Arrhythm 2015):
+// 57-year-old woman, dizziness from complete heart block and bradycardia, narrow (junctional)
+// QRS complexes, dual chamber pacemaker in DDDR (lower rate 60, sensed AV 150 ms, paced AV 180 ms).
 //
-// What the case gives:
-//   * 57-year-old woman, dizziness from episodes of complete heart block and bradycardia.
-//   * No AV conduction: the atria and the ventricles beat on their own, P waves have no link to QRS.
-//   * Fig. 1: "narrow and similar QRS complexes ... intrinsic", "the baseline rhythm is therefore an
-//     accelerated junctional rhythm", its rate close to the pacing rate (lower rate 60).
-//     So spikes landed on her own QRS (pseudofusion), and the fix was lower rate 65.
-//   * Some P waves sit in the ST-T segment (after R3, R7, R11, R15) or hide in the QRS.
+// Kept SIMPLE on purpose (like Mode3_MobitzII.ino), one fixed, easy to read rhythm:
+//   1. Atria: sinus P waves at a FIXED 70 BPM (P every 857 ms). The pots do not change it.
+//   2. NO P wave ever reaches the ventricle (complete block): the P waves never make a QRS.
+//   3. Ventricle: its own junctional ESCAPE rhythm, narrow QRS, FIXED 40 BPM (every 1500 ms).
+//      Without the pacemaker: P P (P) QRS ... at their own rates, the PR changes every beat
+//      (AV dissociation), more P waves than QRS complexes, P waves can land on the T wave.
+//   4. Every ventricular beat (escape or paced) restarts the escape timer. So while the MedHat
+//      paces at 70, the escape never comes (1500 ms is never reached): normal escape behaviour.
 //
-// Project defaults (not numbers from the case):
-//   * Junctional (escape) rhythm: narrow QRS at a FIXED 62 BPM. It never speeds up with demand,
-//     never conducts, and is reset by every captured ventricular pace.
-//   * Sinus (P waves): 58 BPM at rest (a little under the lower rate, so the pacemaker paces the
-//     atrium at rest like in the case strip), + 50 BPM at D = 1 (healthy sinus node, like Mode 3).
-//     No random jitter: steady P-P.
-//   * Refractory: no capture within 300 ms of the last beat of the same chamber.
+// When the ventricle moves (ventricle servo) - ONLY on a real ventricular beat:
+//   * its own escape QRS, or
+//   * a ventricular pace (GPIO22) that CAPTURES: the ventricle is not refractory
+//     (300 ms or more after its last beat). A pace inside those 300 ms does nothing:
+//     no QRS, no servo (logged as IGNORED). The MedHat never sends one there on purpose.
+//   A P wave (own or paced) moves only the atrium servo.
 //
-// Pacing inputs (PacingInputs.ino, 1 ms timer sampling, not edge interrupts):
-//   * Ventricular pace (GPIO22): captures if the ventricle is not refractory -> wide paced QRS
-//     (~160 ms, notched, inverted T) + ventricle servo, and the junctional timer starts over.
-//     Inside 300 ms of her own QRS it does nothing: the spike sits on her QRS / ST (pseudofusion,
-//     like the safety pace in the case's R2, R6, R10, R14). The green LED blinks on every V pulse.
-//   * Atrial pace (GPIO21): captures if the atrium is not refractory -> paced P + atrium servo,
-//     and the sinus node starts over from it. It never reaches the ventricle (complete block).
+// ECG of a paced beat: the MedHat adds its thin spike on the shared ECG line (summing node). Here
+// we draw the captured beat right after it as a narrow, tall R and an upright T, with NO dip below
+// the baseline (no Q, no S, no inverted T): after the spike the line only goes up, then back to
+// the baseline. (The old wide paced QRS with a deep S and an inverted T looked like a downward
+// swing caused by the pulse.)
+//
+// Pacing inputs (PacingInputs.ino, 1 ms timer sampling):
+//   * Ventricular pace (GPIO22): rules above. The green LED blinks on every V pulse (wiring check).
+//   * Atrial pace (GPIO21): captures if the atrium is not refractory (300 ms) -> paced P + atrium
+//     servo, and the sinus node starts over from it. Never conducted (complete block).
+//     Only happens when the MedHat's DDDR sensor rate goes above 70 (sweat, fever, low BP).
 //   * Atrial sense output (GPIO14 -> MedHat GPIO16, AtrialSense.ino): 4 ms pulse at the onset of
 //     every SINUS P wave, sent by a hardware timer so it is on time even while the loop is busy.
 //
-// Everything here is non-blocking: each chamber is a timer, both servos are driven from the time
-// since their chamber's last beat, so the atrium and the ventricle can move at the same moment.
+// Serial (115200), one line per event, to compare with the website strip:
+//   [hb] 123456 P            sinus P wave          [hb] 123456 P (atrial pace)
+//   [hb] 123456 ESCAPE QRS   her own narrow QRS    [hb] 123456 V pace CAPTURED / IGNORED (why)
+// and every 5 s: [chb] sinus 70 BPM, escape 40 BPM, last ventricular beats: VVVVVEVV ...
+//   (V = paced beat that captured, E = her own escape QRS, x = pace that did not capture)
 
-const float HB_SINUS_REST_BPM = 58.0f;                // P wave rate at D = 0
-const float HB_SINUS_GAIN_BPM = 50.0f;                // + this at D = 1
-const float HB_JUNCTION_BPM = 62.0f;                  // accelerated junctional escape, fixed
-const unsigned long HB_J_PERIOD = (unsigned long)(60000.0f / HB_JUNCTION_BPM + 0.5f);   // 968 ms
+const float HB_SINUS_BPM = 70.0f;                     // P wave rate, fixed
+const float HB_ESCAPE_BPM = 40.0f;                    // junctional escape, fixed
+const unsigned long HB_P_PERIOD = (unsigned long)(60000.0f / HB_SINUS_BPM + 0.5f);   //  857 ms
+const unsigned long HB_J_PERIOD = (unsigned long)(60000.0f / HB_ESCAPE_BPM + 0.5f);  // 1500 ms
 const float HB_QTC_MS = 430.0f;
 const unsigned long HB_A_REFRACTORY_MS = 300;
 const unsigned long HB_V_REFRACTORY_MS = 300;
+const unsigned long HB_CROSSTALK_MS = 40;             // "A pace" this close to a V pace = the V pulse leaking onto GPIO21
 
-const unsigned long HB_A_MOVE = 90;                   // each way -> 180 ms contraction
-const unsigned long HB_V_MOVE = 125;                  // each way -> 250 ms contraction
+const unsigned long HB_A_MOVE = 70;                   // each way -> 140 ms atrial contraction
+const unsigned long HB_V_MOVE = 125;                  // each way -> 250 ms ventricular contraction
+
+const bool HB_LOG = true;                             // [chb] summary every 5 s
+const bool HB_LOG_EVENTS = true;                      // [hb] one line per event
 
 // Rhythm state (main loop only)
 bool hbInitialized = false;
 unsigned long hbNextSinus = 0;                        // scheduled millis() of the next sinus P
-unsigned long hbNextJunction = 0;                     // scheduled millis() of the next junctional QRS
+unsigned long hbNextEscape = 0;                       // scheduled millis() of the next escape QRS
 unsigned long hbLastAtrial = 0, hbLastVentricle = 0;  // last beat of each chamber (own or paced)
-uint32_t hbCapturedV = 0, hbMissedV = 0, hbCapturedA = 0, hbOwnQrs = 0, hbLateQrs = 0;   // Serial diagnostics
+uint32_t hbCapturedV = 0, hbIgnoredV = 0, hbCapturedA = 0, hbEscapes = 0;
+char hbLastV[17] = "";                                // last ventricular events for the log
 
 // Shared with the ECG task (core 0): the last 2 beats of each chamber.
 // A slot is marked invalid while it is rewritten, so the other core never reads half a beat.
@@ -67,33 +81,39 @@ void hbPushBeat(volatile HbBeat *slots, volatile uint8_t &newest, unsigned long 
   newest = i;
 }
 
+void hbLogV(char c) {
+  size_t n = strlen(hbLastV);
+  if (n >= 16) { memmove(hbLastV, hbLastV + 1, 15); n = 15; }
+  hbLastV[n] = c;
+  hbLastV[n + 1] = 0;
+}
+
 void heartBlockReset() {
   hbInitialized = false;
   for (int i = 0; i < 2; i++) {
     hbA[i].valid = false;
     hbV[i].valid = false;
   }
+  hbLastV[0] = 0;
   clearPacingInputs();
 }
 
-float hbSinusBpm(float d) {
-  return constrain(HB_SINUS_REST_BPM + HB_SINUS_GAIN_BPM * d, 40.0f, 120.0f);
-}
-
 // ---- Beats ----
-void hbAtrialBeat(unsigned long t, bool paced, float d) {
+void hbAtrialBeat(unsigned long t, bool paced) {
   hbLastAtrial = t;
   hbPushBeat(hbA, hbANewest, t, 0, paced ? 1 : 0);
-  hbNextSinus = t + (unsigned long)(60000.0f / hbSinusBpm(d));
+  hbNextSinus = t + HB_P_PERIOD;                      // a paced P resets the sinus node too
   atrialSensePulseAt(hbNextSinus);                    // MedHat's "atrial lead": exactly at the next sinus P
+  if (HB_LOG_EVENTS) Serial.printf("[hb] %lu P%s\n", t, paced ? " (atrial pace)" : "");
 }
 
 void hbVentricularBeat(unsigned long t, bool paced) {
   unsigned long rr = t - hbLastVentricle;
-  float qt = ecgQtMs(HB_QTC_MS + (paced ? 40.0f : 0.0f), (float)constrain(rr, 300UL, 2000UL));
+  float qt = ecgQtMs(HB_QTC_MS, (float)constrain(rr, 300UL, 2000UL));
   hbLastVentricle = t;
   hbPushBeat(hbV, hbVNewest, t, (uint16_t)qt, paced ? 1 : 0);
-  hbNextJunction = t + HB_J_PERIOD;                   // a captured pace resets the junctional focus too
+  hbNextEscape = t + HB_J_PERIOD;                     // every ventricular beat restarts the escape timer
+  hbLogV(paced ? 'V' : 'E');
 }
 
 // Servo angle t ms after a contraction started: REST -> CONTRACT in moveMs, back in moveMs
@@ -105,17 +125,17 @@ int hbServoAngle(long t, unsigned long moveMs) {
 
 void heartBlockHeart() {
   unsigned long now = millis();
-  float d = vitalsUpdate().demand;
   if (!hbInitialized) {
     hbInitialized = true;
     clearPacingInputs();
     hbLastAtrial = now - 5000;                        // "last" beats are long over
     hbLastVentricle = now - 5000;
     hbNextSinus = now + 20;
-    hbNextJunction = now + HB_J_PERIOD / 2;           // QRS half a beat after the first P: dissociated from the start
+    hbNextEscape = now + 600;                         // first escape QRS a bit after the first P: dissociated
     atrialSensePulseAt(hbNextSinus);
   }
 
+  vitalsUpdate();                                     // keep the pot values fresh (website vitals)
   pacingInputsDebug();                                // "[pace] ..." line every 5 s (PacingInputs.ino)
 
   // Wiring check: the green LED flashes on every ventricular pulse that reaches GPIO22
@@ -130,18 +150,17 @@ void heartBlockHeart() {
     ledOffAt = 0;
   }
 
-  // Handle whatever is due, oldest first (sinus P, junctional QRS, atrial pace, ventricular pace)
+  // Handle whatever is due, oldest first (sinus P, escape QRS, atrial pace, ventricular pace)
   for (int guard = 0; guard < 6; guard++) {
     unsigned long tA = 0, tV = 0;
     bool paceA = peekAtrialPace(tA);
     bool paceV = peekVentricularPace(tV);
     bool sinusDue = (long)(now - hbNextSinus) >= 0;
-    bool juncDue = (long)(now - hbNextJunction) >= 0;
-    // pick the earliest event that has happened
-    int pick = -1;                                    // 0 sinus, 1 junction, 2 A pace, 3 V pace
+    bool escapeDue = (long)(now - hbNextEscape) >= 0;
+    int pick = -1;                                    // 0 sinus, 1 escape, 2 A pace, 3 V pace
     unsigned long best = 0;
     if (sinusDue)                                    { pick = 0; best = hbNextSinus; }
-    if (juncDue && (pick < 0 || (long)(hbNextJunction - best) < 0)) { pick = 1; best = hbNextJunction; }
+    if (escapeDue && (pick < 0 || (long)(hbNextEscape - best) < 0)) { pick = 1; best = hbNextEscape; }
     if (paceA && (pick < 0 || (long)(tA - best) < 0)) { pick = 2; best = tA; }
     if (paceV && (pick < 0 || (long)(tV - best) < 0)) { pick = 3; best = tV; }
     if (pick < 0) break;
@@ -149,38 +168,48 @@ void heartBlockHeart() {
     if (pick == 0) {                                  // own sinus P (its sense pulse already went out)
       unsigned long t = hbNextSinus;
       if ((long)(now - t) > 200) t = now;             // fell far behind: restart from now, no burst
-      hbAtrialBeat(t, false, d);
-    } else if (pick == 1) {                           // own junctional QRS
-      unsigned long t = hbNextJunction;
+      hbAtrialBeat(t, false);
+    } else if (pick == 1) {                           // own escape QRS
+      unsigned long t = hbNextEscape;
       // Handled late (the loop was busy): the ECG draws a beat from its start time, so a QRS
-      // published 40+ ms late would be already over and only its T wave would show. Start it now.
-      if ((long)(now - t) > 20) { t = now; hbLateQrs++; }
-      hbOwnQrs++;
+      // published 20+ ms late would be partly over. Start it now.
+      if ((long)(now - t) > 20) t = now;
+      hbEscapes++;
+      if (HB_LOG_EVENTS) Serial.printf("[hb] %lu ESCAPE QRS (no pace came for %lu ms)\n", t, HB_J_PERIOD);
       hbVentricularBeat(t, false);
     } else if (pick == 2) {                           // atrial pace
       clearAtrialPace();
-      if ((long)(tA - hbLastAtrial) >= (long)HB_A_REFRACTORY_MS) {
+      unsigned long lastV = lastVentPaceAt();
+      if (ventPaceCount() > 0 && labs((long)(tA - lastV)) < (long)HB_CROSSTALK_MS) {
+        if (HB_LOG_EVENTS) Serial.printf("[hb] %lu A pace IGNORED: %ld ms from a V pace (crosstalk?)\n", tA, (long)(tA - lastV));
+      } else if ((long)(tA - hbLastAtrial) < (long)HB_A_REFRACTORY_MS) {
+        if (HB_LOG_EVENTS) Serial.printf("[hb] %lu A pace IGNORED: %ld ms after the last P (refractory)\n", tA, (long)(tA - hbLastAtrial));
+      } else {
         hbCapturedA++;
-        hbAtrialBeat(tA, true, d);                    // paced P, sinus node starts over from it
+        hbAtrialBeat(tA, true);                       // paced P, sinus node starts over from it
       }
     } else {                                          // ventricular pace
       takeVentricularPace(tV);
-      if ((long)(tV - hbLastVentricle) >= (long)HB_V_REFRACTORY_MS) {
+      long since = (long)(tV - hbLastVentricle);
+      if (since >= (long)HB_V_REFRACTORY_MS) {
         hbCapturedV++;
-        hbVentricularBeat(tV, true);                  // wide paced beat
+        if (HB_LOG_EVENTS) Serial.printf("[hb] %lu V pace CAPTURED: %ld ms after the last P\n", tV, (long)(tV - hbLastAtrial));
+        hbVentricularBeat(tV, true);
       } else {
-        hbMissedV++;                                  // refractory: spike on her own QRS / ST, no beat
+        hbIgnoredV++;                                 // refractory: no beat, no servo
+        hbLogV('x');
+        if (HB_LOG_EVENTS) Serial.printf("[hb] %lu V pace IGNORED: %ld ms after the last QRS (refractory)\n", tV, since);
       }
     }
   }
 
-  // Diagnostics every 5 s
+  // Summary every 5 s
   static unsigned long lastLog = 0;
-  if (now - lastLog >= 5000) {
+  if (HB_LOG && now - lastLog >= 5000) {
     lastLog = now;
-    Serial.printf("[chb] sinus %.0f BPM, junction %.0f BPM, own QRS %lu (late %lu), V pace captured %lu / no capture %lu, A pace captured %lu\n",
-                  hbSinusBpm(d), HB_JUNCTION_BPM, (unsigned long)hbOwnQrs, (unsigned long)hbLateQrs, (unsigned long)hbCapturedV,
-                  (unsigned long)hbMissedV, (unsigned long)hbCapturedA);
+    Serial.printf("[chb] sinus %.0f BPM, escape %.0f BPM, V pace captured %lu / ignored %lu, escape QRS %lu, A pace captured %lu, last ventricular beats: %s\n",
+                  HB_SINUS_BPM, HB_ESCAPE_BPM, (unsigned long)hbCapturedV, (unsigned long)hbIgnoredV,
+                  (unsigned long)hbEscapes, (unsigned long)hbCapturedA, hbLastV);
   }
 
   // Update both servos about 100 times a second
@@ -192,21 +221,34 @@ void heartBlockHeart() {
 }
 
 // ---- ECG ----
-// P waves at the sinus (or paced) rate: amplitude 0.10 = ~0.22 mV on the website (normal is under
-// 0.25 mV), still clearly seen when it lands on a T wave.
-// Narrow QRS + T for junctional beats, wide notched QRS + inverted T for paced beats.
+// P wave (own or paced, they look the same; an atrial pacing spike comes from the MedHat).
+float hbP(float t) {
+  return ecgFlatBump(t, 0.14f, 50.0f, 15.0f);
+}
+
+// Captured ventricular pace: the MedHat spike is at t = 0 on the shared ECG line. Then a narrow,
+// tall R (peak 30 ms, over by ~60 ms) and an upright T. Nothing below the baseline: no Q, no S,
+// no inverted T, so the spike is never followed by a downward swing.
+float hbPacedQrsT(float t, float qtMs) {
+  if (t < 0.0f) return 0.0f;
+  float v = 0.0f;
+  v += ecgFlatBump(t, 0.62f, 30.0f, 7.0f);               // R
+  v += ecgFlatBump(t, 0.14f, qtMs - 110.0f, 40.0f);      // T (upright, same as her own beats)
+  return v;
+}
+
 // Atria and ventricles are drawn separately and simply add up: a P lands anywhere,
-// in the ST-T or inside the QRS, with no link to it.
+// on the T wave or inside the QRS, with no link to it (that is the complete block).
 float heartBlockEcg() {
   unsigned long now = millis();
   float v = ECG_BASELINE_LEVEL;
   for (int i = 0; i < 2; i++) {
     if (hbA[i].valid && (long)(now - hbA[i].t) >= 0) {
-      v += ecgFlatBump((float)(now - hbA[i].t), 0.10f, 50.0f, 15.0f);
+      v += hbP((float)(now - hbA[i].t));
     }
     if (hbV[i].valid && (long)(now - hbV[i].t) >= -10) {
       float t = (float)(long)(now - hbV[i].t);
-      v += hbV[i].kind ? ecgPacedQrsT(t, hbV[i].qtMs) : ecgNarrowQrsT(t, hbV[i].qtMs);
+      v += hbV[i].kind ? hbPacedQrsT(t, hbV[i].qtMs) : ecgNarrowQrsT(t, hbV[i].qtMs);
     }
   }
   return constrain(v, 0.0f, 1.0f);

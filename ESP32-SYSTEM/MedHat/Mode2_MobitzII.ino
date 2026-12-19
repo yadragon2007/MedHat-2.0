@@ -14,14 +14,15 @@
 //     VIP can be switched on and off from the website (see "Two settings" below).
 //
 // Two settings, picked on the website (event "pacerConfig", {"exact":true|false,"vip":true|false}):
-//   * CASE (exact = true, the default): exactly what the case programmed. Sensed AV 150 ms,
+//   * BLOCKED ONLY (exact = false, THE DEFAULT): after every sensed P wave, wait his PR (160 ms)
+//     + 100 ms. If his own QRS came, do nothing (conducted beats stay narrow, no pulse). If no QRS
+//     came, that P was blocked: pace the ventricle. So the pulse comes ONLY after the P wave
+//     that has no QRS after it (the 4th P of his 4:3 block).
+//   * CASE (exact = true, switch on the website): exactly what the case programmed. Sensed AV 150 ms,
 //     paced AV 180 ms, lower rate 60. His PR is 250 ms, so EVERY P wave gets a ventricular pace
 //     150 ms later (blocked and conducted ones): all beats are wide paced beats, evenly spaced,
 //     V paced ~100 %. With VIP on, every 30 s the sensed AV becomes 250 ms for 3 beats: the pace
 //     then lands right on his own QRS (PR 250) = 3 pseudo-fusion beats every 30 s (case Figure 2).
-//   * BLOCKED ONLY (exact = false, project option): sensed AV = his PR (250 ms) + 40 ms to see
-//     his QRS, and a P wave on the T wave is paced as soon as that T ends. Only the blocked
-//     P waves are paced, conducted beats stay narrow.
 // Not in the paper, project defaults (the website card shows the same numbers):
 //   * Upper tracking rate 120 BPM (the paper gives none; pacemaker_vitals_parameters.md).
 //   * P waves are sensed only after the T wave of the last beat, never sooner than 250 ms
@@ -39,15 +40,14 @@
 // which misses the P waves hidden in the T wave.
 //
 // What it does (only while caseMode == MB_CASE):
-//   P wave sensed (AS)     -> start the sensed AV delay (case: 150 ms; blocked-only: 250 + 40 ms).
+//   P wave sensed (AS)     -> start the sensed AV delay (case: 150 ms; blocked-only: 160 + 100 ms).
 //   No P for 1000 ms       -> pace the atrium (AP, GPIO19 -> Human GPIO21), start the paced AV delay (180 ms).
 //   QRS sensed (VS) inside the AV delay -> nothing to do, his own conduction worked.
-//   P wave ON the T wave   -> it cannot conduct (ventricle refractory): pace right after that T ends.
 //   AV delay over, no QRS  -> pace the ventricle (VP, GPIO18 -> Human GPIO22),
 //                             but never sooner than 500 ms after the last ventricular beat
 //                             (upper tracking rate 120): above it the pace waits.
 // The case programmed a 150 ms sensed AV delay. His PR (250 ms) is longer than that, so every
-// P wave (conducted ones too) was paced. We use his PR (250 ms) plus 40 ms to see his QRS: his own
+// P wave (conducted ones too) was paced. We use his PR (160 ms) plus 100 ms to see his QRS: his own
 // conducted QRS inhibits the pulse and only the blocked P waves get a ventricular pace.
 // Rate: the pacemaker follows his own sinus rate (P waves), which the Human ESP32 raises with
 // sweat, fever and low blood pressure. DDD has no rate sensor, so the demand index D is only
@@ -63,8 +63,8 @@ const int MB_CASE = 2;                          // website case "Mobitz II"
 const uint32_t MB_LOWER_RATE_BPM = 60;
 const uint32_t MB_PAV_MS         = 180;         // paced AV delay (after an atrial pace)
 const uint32_t MB_SAV_CASE_MS    = 150;         // sensed AV delay programmed in the case
-const uint32_t MB_PR_MS          = 250;         // his own PR (1st degree AV block)
-volatile bool  mbCaseExact       = true;        // website switch: case settings (true) or blocked-only (false)
+const uint32_t MB_PR_MS          = 160;         // his own PR on conducted beats (normal; the case had 250 ms)
+volatile bool  mbCaseExact       = false;       // website switch: case settings (true) or blocked-only (false, default)
 volatile bool  mbVipOn           = true;        // website switch: VIP (was on in the case, then turned off)
 const uint32_t MB_VIP_EXTRA_MS   = 100;         // VIP: +100 ms on the sensed AV delay ...
 const int      MB_VIP_BEATS      = 3;           // ... for 3 beats ...
@@ -74,20 +74,26 @@ const uint32_t MB_VIP_EVERY_MS   = 30000;       // ... every 30 s
 const uint32_t MB_UPPER_TRACK_BPM = 120;
 const uint32_t MB_PVARP_MS        = 250;        // no P sensing this soon after a QRS
 const float    MB_QTC_MS          = 440.0f;     // his narrow beats (same as the Human model)
-// Sensed AV delay 250 ms instead of the case's 150 ms: the same as his own PR, so a P wave that
+// Sensed AV delay = his own PR (160 ms) instead of the case's 150 ms, so a P wave that
 // conducts gets its own QRS and NO pulse, and a blocked P gets its paced QRS where the dropped
 // QRS would have been, so the rhythm stays regular. (With 150 ms every P was paced; with
 // 300 ms the paced beats came late and the rhythm went long-short.)
-const uint32_t MB_SAV_MS          = 250;
+const uint32_t MB_SAV_MS          = MB_PR_MS;
 // P wave on the T wave: it lands while the ventricle is still refractory (inside the T of the
 // last beat), so it can never be conducted. No need to wait for his PR: pace as soon as that
 // T wave is over. "On the T" = more than MB_ON_T_MARGIN_MS before the T ends, so a P near the
 // end of the T (which can still conduct) keeps the normal rule.
+// Off now: the Human draws every T wave so it ends before the next P (fixed 4:3, no P on the T),
+// and this rule (QT guessed with Bazett) could pace a conducted P too early. Only "AV delay over,
+// no QRS" paces, so the pulse comes only after a blocked P.
+const bool     MB_PACE_ON_T       = false;
 const uint32_t MB_ON_T_MARGIN_MS  = 100;
 const uint32_t MB_AFTER_T_MS      = 20;         // pace this long after the end of the T wave
 const float    MB_PACED_QTC_MS    = 480.0f;     // paced (wide) beats have a longer QT (Human model: +40)
-const uint32_t MB_R_SENSE_LAG_MS  = 40;         // our R detection comes ~25-30 ms after the QRS starts:
-                                                // wait this much longer before deciding no QRS came (pace at P + 290)
+// Our R detection comes ~25-35 ms after the QRS starts (median + 4-sample average, then half the
+// R height). 40 ms extra was too tight on the board: conducted beats still got a pulse when the
+// R was seen a little late. 100 ms leaves room; a blocked P is then paced at P + 260 ms.
+const uint32_t MB_R_SENSE_LAG_MS  = 100;
 const uint32_t MB_LEAD_AP_MS      = 100;        // ... and this soon after our atrial pace (that is the paced P itself)
 const uint32_t MB_LEAD_TIMEOUT_MS = 3000;
 const uint32_t MB_LEAD_DOUBLE_MS  = 150;        // a second lead pulse this soon is the same P (sent twice)       // no lead pulse for this long -> use P waves from the ECG
@@ -147,7 +153,7 @@ void mbVentRate(uint32_t at) {
   mbHavePrevV = true;
 }
 
-// Sensed AV delay for the next P: 250 ms, or 350 ms while VIP is extending it
+// Sensed AV delay for the next P (VIP: +100 ms for 3 beats in the case setting)
 uint32_t mbSensedAv(uint32_t now) {
   uint32_t base = mbCaseExact ? MB_SAV_CASE_MS : MB_SAV_MS;
   if (!mbCaseExact || !mbVipOn) return base;
@@ -188,7 +194,7 @@ void mbAtrialBeat(uint32_t at, uint32_t avMs) {
   mbAvDue = at + avMs + (mbCaseExact ? 0 : MB_R_SENSE_LAG_MS);
   mbAvNowMs = avMs;
   // P wave on the T wave of the last beat: blocked for sure, pace right after that T ends
-  if (!mbCaseExact && avMs != MB_PAV_MS && mbHaveV) {
+  if (MB_PACE_ON_T && !mbCaseExact && avMs != MB_PAV_MS && mbHaveV) {
     uint32_t tEnd = mbVOnset + mbVQtMs;
     if ((int32_t)(at - (tEnd - MB_ON_T_MARGIN_MS)) < 0 && (int32_t)(at - mbVOnset) > 0) {
       mbAvDue = tEnd + MB_AFTER_T_MS;
@@ -383,7 +389,7 @@ void onPacerConfigEvent(const char *json) {
   if (v) mbVipOn = (strncmp(v + 6, "true", 4) == 0);
   pmASensed = pmAPaced = pmVSensed = pmVPaced = 0;  // paced % starts over for the new setting
   if (PACER_LOG || !ECG_SERIAL_PLOT) {
-    Serial.printf("[ddd] settings: %s, VIP %s\n", mbCaseExact ? "case (SAV 150)" : "blocked only (SAV 250+40)",
+    Serial.printf("[ddd] settings: %s, VIP %s\n", mbCaseExact ? "case (SAV 150)" : "blocked only (SAV 160+100)",
                   mbVipOn ? "on" : "off");
   }
 }

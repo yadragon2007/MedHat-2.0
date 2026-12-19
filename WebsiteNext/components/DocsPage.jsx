@@ -249,8 +249,8 @@ npm start                # http://localhost:3000`)}
               <tbody>
                 <tr><td>0 Normal</td><td>1</td><td>Green</td><td>Normal sinus rhythm. MedHat only listens.</td></tr>
                 <tr><td>1 Sick sinus</td><td>2</td><td>Red 1</td><td>Sinus arrest. MedHat paces the atrium (AAI, to DDD if needed).</td></tr>
-                <tr><td>2 Mobitz II</td><td>3</td><td>Red 2</td><td>Blocked P waves. MedHat paces the ventricle after each P wave (DDD).</td></tr>
-                <tr><td>3 Complete heart block</td><td>4</td><td>Red 3</td><td>Atria and ventricle beat separately. MedHat paces both (DDDR).</td></tr>
+                <tr><td>2 Mobitz II</td><td>3</td><td>Red 2</td><td>Fixed 4:3 block: every 4th P wave has no QRS. MedHat (DDD) paces the ventricle only after that blocked P.</td></tr>
+                <tr><td>3 Complete heart block</td><td>4</td><td>Red 3</td><td>Atria and ventricle beat separately. MedHat paces the ventricle after every P wave (DDDR).</td></tr>
               </tbody>
             </table>
             </div>

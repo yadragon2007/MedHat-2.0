@@ -155,8 +155,8 @@ const VITALS = [
   { key: "sweat", title: "Sweat", unit: "%", min: 0, max: 100, decimals: 0 },
 ];
 // Pacemaker settings switches shared through the server ("pacerConfig").
-// Mode 2: exact (case settings) / vip. Mode 3: chbLrl 60 | 65, chbVsp, chbOn.
-const DEFAULT_PACER_CFG = { exact: true, vip: true, chbLrl: 60, chbVsp: true, chbOn: true };
+// Mode 2: exact (case settings) / vip. Mode 3: chbOn (chbLrl / chbVsp are old keys, not used any more).
+const DEFAULT_PACER_CFG = { exact: false, vip: true, chbLrl: 60, chbVsp: true, chbOn: true };
 const STALE_MS = 2000; // no "vitals" for this long -> values shown as stale
 
 export default function EcgMonitor() {
@@ -489,6 +489,8 @@ export default function EcgMonitor() {
         on: p.on, // pacemaker on/off
         vspCount: p.vspCount, // safety paces since the last reset
         blanked: p.blanked, // QRS that fell in the blanking period
+        inhibited: p.inhibited, // Mode 3: ventricular pulses not sent because her own QRS came first
+        escapes: p.escapes, // Mode 3: her own escape QRS with no P waiting
         at: Date.now(),
       });
     };
@@ -579,7 +581,7 @@ export default function EcgMonitor() {
       socket.on("pacerConfig", (c) => {
         if (!c || typeof c !== "object") return;
         const cfg = {
-          exact: c.exact !== false,
+          exact: c.exact === true,
           vip: c.vip !== false,
           chbLrl: c.chbLrl === 65 ? 65 : 60,
           chbVsp: c.chbVsp !== false,
@@ -964,7 +966,7 @@ function AvTracking({ pacer, cfg, onChange }) {
             Sweat, fever and low blood pressure speed up his own sinus node. MedHat senses each P wave and
             {cfg.exact
               ? ` paces the ventricle ${M.sav} ms after every P wave (the case's setting), so the ventricular rate follows,`
-              : " paces only the blocked P waves (no QRS 290 ms after the P, or a P on the T wave), so the ventricular rate follows,"}
+              : " paces only the blocked P waves (no QRS 260 ms after the P), so the ventricular rate follows,"}
             {" "}up to {url} bpm.{live ? " Live from MedHat." : " Waiting for MedHat."}
           </p>
           <div className="mode-tabs pacer-switch" role="radiogroup" aria-label="Pacemaker settings">
@@ -976,7 +978,7 @@ function AvTracking({ pacer, cfg, onChange }) {
             <button type="button" role="radio" aria-checked={!cfg.exact}
               className={"mode-tab ok" + (!cfg.exact ? " active" : "")} onClick={() => onChange({ exact: false })}>
               <strong>Blocked beats only</strong>
-              <span>Project option: conducted beats are not paced</span>
+              <span>Default: conducted beats are not paced</span>
             </button>
             <button type="button" role="switch" aria-checked={cfg.vip} disabled={!cfg.exact}
               className={"mode-tab ok" + (cfg.exact && cfg.vip ? " active" : "")} onClick={() => onChange({ vip: !cfg.vip })}>
@@ -1054,12 +1056,12 @@ function PacingSettings({ pacing }) {
 }
 
 // Mode 3: complete heart block, DDDR. Same numbers as MedHat Mode3_CompleteHeartBlock.ino.
-// Settings: lower rate 60 (the case as first programmed: pseudofusion and safety pacing) or 65
-// (the case's fix: A-V sequential pacing), VSP on/off, pacemaker on/off.
+// One rule: after every P wave wait the AV delay; her own QRS first -> no pulse, else pace the ventricle.
+// Only setting: pacemaker on/off.
 function HeartBlockPacing({ pacer, cfg, onChange }) {
   const live = pacer && typeof pacer.vpPct === "number";
   const M = CHB_PACER;
-  const lrl = live && pacer.lrl ? pacer.lrl : cfg.chbLrl;
+  const lrl = live && pacer.lrl ? pacer.lrl : M.lrl;
   const url = live && pacer.url ? pacer.url : M.url;
   const ratePct = (bpm) => Math.min(100, Math.max(0, ((bpm - 40) / (url + 20 - 40)) * 100));
   const fmt = (x, d = 0) => (typeof x === "number" && isFinite(x) && x > 0 ? x.toFixed(d) : "--");
@@ -1071,29 +1073,12 @@ function HeartBlockPacing({ pacer, cfg, onChange }) {
         <div>
           <h2>Dual chamber pacing (DDDR)</h2>
           <p className="sub">
-            Her atria and ventricles beat on their own (no AV conduction). Her ventricle runs on a junctional
-            rhythm close to the lower rate. MedHat senses each P wave and paces the ventricle {M.sav} ms later, or
-            paces the atrium and then the ventricle {M.pav} ms later. The pacing rate rises with sweat, fever and low
-            blood pressure (the R of DDDR), up to {url} bpm.{live ? " Live from MedHat." : " Waiting for MedHat."}
+            No P wave reaches her ventricle. MedHat senses each P wave and waits {M.sav} ms ({M.pav} ms after an
+            atrial pace). If her own QRS came, it sends nothing. If not, it paces the ventricle: one thin spike, then a
+            narrow QRS. The pacing rate rises with sweat, fever and low blood pressure (the R of DDDR), up to {url} bpm.
+            {live ? " Live from MedHat." : " Waiting for MedHat."}
           </p>
           <div className="mode-tabs pacer-switch" role="radiogroup" aria-label="Pacemaker settings">
-            <button type="button" role="radio" aria-checked={on && cfg.chbLrl === 60}
-              className={"mode-tab ok" + (on && cfg.chbLrl === 60 ? " active" : "")}
-              onClick={() => onChange({ chbLrl: 60, chbOn: true })}>
-              <strong>Case: lower rate 60</strong>
-              <span>As first programmed: spikes land on her own QRS (pseudofusion, safety pacing)</span>
-            </button>
-            <button type="button" role="radio" aria-checked={on && cfg.chbLrl === 65}
-              className={"mode-tab ok" + (on && cfg.chbLrl === 65 ? " active" : "")}
-              onClick={() => onChange({ chbLrl: 65, chbOn: true })}>
-              <strong>Case fix: lower rate 65</strong>
-              <span>The pacemaker takes over: A-V sequential pacing</span>
-            </button>
-            <button type="button" role="switch" aria-checked={cfg.chbVsp} disabled={!on}
-              className={"mode-tab ok" + (on && cfg.chbVsp ? " active" : "")} onClick={() => onChange({ chbVsp: !cfg.chbVsp })}>
-              <strong>Safety pacing {cfg.chbVsp ? "on" : "off"}</strong>
-              <span>QRS sensed 60 to 110 ms after an atrial pace: pace at 110 ms (on in the case)</span>
-            </button>
             <button type="button" role="switch" aria-checked={on}
               className={"mode-tab active " + (on ? "ok" : "bad")} onClick={() => onChange({ chbOn: !on })}>
               <strong>Pacemaker {on ? "on" : "off"}</strong>
@@ -1118,7 +1103,7 @@ function HeartBlockPacing({ pacer, cfg, onChange }) {
           <span className="pacing-label">Ventricular rate</span>
           <strong className="rr-num">{fmt(live && pacer.vRate)} <small>bpm</small></strong>
           <div className="meter"><div className="meter-fill rate" style={{ width: (live ? ratePct(pacer.vRate) : 0) + "%" }} /></div>
-          <span className="pacing-note">Her junctional rhythm alone: about {M.junction} bpm</span>
+          <span className="pacing-note">Her escape rhythm alone: {M.escape} bpm</span>
         </div>
         <div className="rr-item">
           <span className="pacing-label">Pacing rate now</span>
@@ -1127,16 +1112,16 @@ function HeartBlockPacing({ pacer, cfg, onChange }) {
           <span className="pacing-note">Lower rate {lrl} bpm, sensor rate {on ? fmt(live && pacer.sensor) : "--"} bpm</span>
         </div>
         <div className="rr-item">
-          <span className="pacing-label">Safety paces (VSP)</span>
-          <strong className="rr-num">{live ? fmt0(pacer.vspCount) : "--"}</strong>
+          <span className="pacing-label">Pulses held back</span>
+          <strong className="rr-num">{live ? fmt0(pacer.inhibited) : "--"}</strong>
           <span className="pacing-note">
-            Paces at {M.vsp} ms that land on her own QRS. QRS hidden in the {M.pavbp} ms blanking:{" "}
-            {live ? fmt0(pacer.blanked) : "--"}
+            Her own QRS came before the pulse was due, so no pulse was sent. Escape QRS on her own:{" "}
+            {live ? fmt0(pacer.escapes) : "--"}
           </span>
         </div>
       </div>
 
-      <h3 className="rr-head">Demand index D = {live ? fmt0(pacer.d, 2) : "--"} (raises her sinus rate and the sensor rate)</h3>
+      <h3 className="rr-head">Demand index D = {live ? fmt0(pacer.d, 2) : "--"} (raises the sensor rate; above 70 bpm MedHat paces the atrium)</h3>
       <DemandParts pacer={live ? pacer : null} />
     </section>
   );

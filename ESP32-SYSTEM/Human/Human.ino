@@ -99,7 +99,7 @@ const uint8_t ECG_PACE_VENT = 2;       // the MedHat paced the ventricle: wide Q
 struct HbBeat {
   unsigned long t;     // millis() of the P onset / QRS onset (the scheduled time)
   uint16_t qtMs;       // ventricle: QRS onset -> end of T
-  uint8_t kind;        // atrium: 0 own P, 1 paced P. Ventricle: 0 own narrow QRS, 1 paced wide QRS
+  uint8_t kind;        // atrium: 0 own P, 1 paced P. Ventricle: 0 own escape QRS, 1 paced QRS (narrow, no dip)
   bool valid;
 };
 

@@ -9,6 +9,7 @@
 volatile unsigned long paceAAtMs = 0, paceVAtMs = 0;   // millis() of the rising edge
 volatile bool paceAPending = false, paceVPending = false;
 volatile uint32_t paceVCount = 0;   // accepted ventricular pulses (Mode 3 flashes the green LED on each)
+volatile uint32_t paceACount = 0;   // accepted atrial pulses (for PACE_DEBUG)
 
 // How the pulses are read: a 1 ms esp_timer samples both lines (like the MedHat samples its
 // atrial lead). A pace = the line HIGH for 2 .. 30 samples in a row. One LOW sample inside a
@@ -58,6 +59,7 @@ void paceSampleCb(void *arg) {
   if (w) {
     paceAAtMs = now - (unsigned long)(w + 2);          // rising edge = 2 LOW samples + width ago
     paceAPending = true;
+    paceACount++;
   }
   w = paceSample(paceVLine, digitalRead(paceVentInPin) == HIGH, true);
   if (w) {
@@ -85,9 +87,10 @@ void pacingInputsDebug() {
   static unsigned long last = 0;
   if (millis() - last < 5000) return;
   last = millis();
-  Serial.printf("[pace] V accepted %lu, too short %lu, too long %lu, line HIGH %lu ms, GPIO22 now %s\n",
+  Serial.printf("[pace] V accepted %lu, too short %lu, too long %lu, line HIGH %lu ms, GPIO22 now %s | A (GPIO21) accepted %lu\n",
                 (unsigned long)paceVCount, (unsigned long)paceVShort, (unsigned long)paceVLong,
-                (unsigned long)paceVHighSamples, digitalRead(paceVentInPin) == HIGH ? "HIGH" : "LOW");
+                (unsigned long)paceVHighSamples, digitalRead(paceVentInPin) == HIGH ? "HIGH" : "LOW",
+                (unsigned long)paceACount);
 }
 
 // Is an atrial pace waiting? at = its millis(). Does not clear it.
@@ -105,6 +108,11 @@ void clearAtrialPace() {
 // Ventricular pulses accepted so far (a function, so files joined before this one can use it)
 uint32_t ventPaceCount() {
   return paceVCount;
+}
+
+// millis() of the last ventricular pulse (its rising edge), whether or not it was used
+unsigned long lastVentPaceAt() {
+  return paceVAtMs;
 }
 
 bool peekVentricularPace(unsigned long &at) {
