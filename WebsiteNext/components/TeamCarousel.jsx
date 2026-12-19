@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { TEAM_MEMBERS } from "./teamMembers";
 
 // First letters of the first two words of the name, e.g. "Yousef Amr" -> "YA"
@@ -48,22 +48,11 @@ function TeamCard({ member }) {
   );
 }
 
-// Horizontal carousel: swipe or scroll on phones and touch screens, arrow buttons on all screens.
-// Keyboard: the list is focusable, so the arrow keys scroll it.
+// All team members are shown at once; when they don't fit in one row, the rest wrap onto the next rows.
 export default function TeamCarousel({ members = TEAM_MEMBERS }) {
-  const trackRef = useRef(null);
-  const step = (dir) => {
-    const el = trackRef.current;
-    if (!el) return;
-    el.scrollBy({ left: dir * el.clientWidth * 0.9, behavior: "smooth" });
-  };
   return (
     <section className="team-carousel" aria-label="Project team">
-      {/* <div className="carousel-controls">
-        <button type="button" onClick={() => step(-1)} aria-label="Previous team members">&larr;</button>
-        <button type="button" onClick={() => step(1)} aria-label="Next team members">&rarr;</button>
-      </div> */}
-      <ul className="team-track" ref={trackRef} tabIndex={0} aria-label="Team members, scroll with arrow keys">
+      <ul className="team-track" aria-label="Team members">
         {members.map((m, i) => <TeamCard key={m.name + i} member={m} />)}
       </ul>
     </section>
