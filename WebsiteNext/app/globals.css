@@ -376,3 +376,68 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .site-footer a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .site-footer a:hover { opacity: .8; }
 .site-footer a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Team page on small screens: everything centered */
+@media (max-width: 600px) {
+  .team-head { justify-content: center; text-align: center; }
+  .team-head .tools { justify-content: center; }
+  .team-section { text-align: center; }
+  .team-section > .sub { margin-left: auto; margin-right: auto; }
+  .team-track { justify-content: flex-start; }
+  .carousel-controls { justify-content: center; }
+  .try-card, .case-cta { justify-content: center; text-align: center; }
+  .try-text { flex-basis: 100%; }
+  .try-text p { margin-left: auto; margin-right: auto; }
+}
+
+/* Docs page (/docs): table of contents on the left on large screens */
+.docs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.docs-layout { display: grid; gap: 16px; padding: 8px clamp(14px, 3vw, 32px) 24px; grid-template-columns: minmax(0, 1fr); }
+.docs-toc { display: none; }
+.docs-main { min-width: 0; display: grid; gap: 14px; }
+.docs-section { padding: 16px 18px 14px; }
+.docs-section h2 { margin: 0 0 8px; font-size: 1.2rem; font-family: Georgia, "Times New Roman", serif; }
+.docs-section h3 { margin: 16px 0 6px; font-size: .95rem; }
+.docs-section p, .docs-section li { line-height: 1.55; font-size: .95rem; }
+.docs-section ul, .docs-section ol { padding-left: 22px; margin: 0 0 10px; }
+.docs-section li { margin: 3px 0; }
+.docs-section code { font-size: .88em; background: var(--paper); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.docs-note { font-style: italic; color: var(--muted); }
+.docs-code {
+  margin: 8px 0 12px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px;
+  overflow-x: auto; font-size: .85rem; line-height: 1.5; white-space: pre;
+}
+.docs-code code { background: none; padding: 0; }
+.docs-table-wrap, .docs-figure { overflow-x: auto; }
+.docs-table { width: 100%; border-collapse: collapse; font-size: .9rem; margin: 6px 0 12px; }
+.docs-table th, .docs-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.docs-table th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; }
+.docs-figure { margin: 8px 0 12px; }
+.docs-figure img { display: block; width: 100%; min-width: 640px; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.docs-figure figcaption { font-size: .85rem; color: var(--muted); margin-top: 6px; }
+.docs-warn { border: 1px solid var(--bad); border-left: 4px solid var(--bad); border-radius: 6px; padding: 10px 12px; margin-top: 12px; background: var(--card); }
+.docs-warn ul { margin-top: 6px; }
+.docs-section:target { scroll-margin-top: 12px; }
+@media (min-width: 960px) {
+  .docs-layout { grid-template-columns: 220px minmax(0, 1fr); align-items: start; }
+  .docs-toc { display: block; position: sticky; top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .docs-toc-title { margin: 0 0 6px; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .docs-toc ol { list-style: none; margin: 0; padding: 0; }
+  .docs-toc li { margin: 4px 0; }
+  .docs-toc a { color: var(--ink); text-decoration: none; font-size: .9rem; }
+  .docs-toc a:hover { text-decoration: underline; }
+}
+@media (max-width: 600px) {
+  .docs-section { padding: 14px 12px; }
+  .docs-table th, .docs-table td { padding: 5px 6px; font-size: .85rem; }
+}
+
+/* Team page: GitHub and Docs buttons side by side */
+.try-actions { display: flex; flex-wrap: wrap; gap: 10px; flex: none; }
+.try-docs { background: var(--card); color: var(--ink); border: 1px solid var(--ink); }
+.try-docs:hover { background: var(--paper); }
+.docs-logo { display: block; flex: none; }
+@media (max-width: 600px) {
+  .try-actions { flex-direction: column; width: 100%; align-items: stretch; }
+  .try-actions .try-link { width: 100%; justify-content: center; }
+}

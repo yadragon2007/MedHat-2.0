@@ -667,6 +667,7 @@ export default function EcgMonitor() {
           <button type="button" onClick={clearAll}>Clear</button>
           <Link className="btn" href="/cases">Case studies</Link>
           <Link className="btn" href="/team">Team</Link>
+          <Link className="btn" href="/docs">Docs</Link>
         </div>
       </header>
 
