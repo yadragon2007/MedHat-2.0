@@ -9,7 +9,7 @@
 // Case details come from the case study PDFs in the project files
 // (mode2-ecg, mode3-ecg, mode4-ecg). Educational simulation, not clinical advice.
 
-import { RATE_RESPONSE, demandFromVitals, rampRate } from "../monitor/rateResponse";
+import { RATE_RESPONSE, demandFromVitals, rampRate } from "./rateResponse";
 
 export const MODES = [
   {

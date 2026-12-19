@@ -5,9 +5,9 @@ import Link from "next/link";
 import { Chart, LineController, LineElement, PointElement, LinearScale } from "chart.js";
 import { io } from "socket.io-client";
 import { createBeatDetector } from "./bpm";
-import { MODES, MOBITZ_PACER, CHB_PACER, modeById, createDemoHeart } from "../shared/modes";
+import { MODES, MOBITZ_PACER, CHB_PACER, modeById, createDemoHeart } from "./modes";
 import { RATE_RESPONSE, ALARM_LIMITS, activeAlarms } from "./rateResponse";
-import SiteFooter from "../shared/SiteFooter";
+import SiteFooter from "./SiteFooter";
 
 Chart.register(LineController, LineElement, PointElement, LinearScale);
 

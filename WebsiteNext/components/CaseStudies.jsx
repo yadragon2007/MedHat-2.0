@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { MODES } from "../shared/modes";
+import { MODES } from "./modes";
 import { GENERAL_USE_CASES, CASE_USE_CASES } from "./caseUseCases";
-import SiteFooter from "../SiteFooter";
+import SiteFooter from "./SiteFooter";
 
 // All case studies on one page (/cases), with what each heart mode is used for.
 // Responsive: one column on phones, two columns of details on wider screens.

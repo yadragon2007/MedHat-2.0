@@ -1,7 +1,7 @@
 // /docs: how to install and use the MedHat system, from cloning the repo to using the program.
 // Server component (no state). Every command, pin and setting is taken from the code in ESP32-SYSTEM and WebsiteNext.
 import Link from "next/link";
-import SiteFooter from "../shared/SiteFooter";
+import SiteFooter from "./SiteFooter";
 
 const SECTIONS = [
   ["overview", "1. What the project is"],
