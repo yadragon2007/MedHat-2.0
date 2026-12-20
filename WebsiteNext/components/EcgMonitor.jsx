@@ -662,14 +662,14 @@ export default function EcgMonitor() {
           <span>{status.text}</span>
         </div>
         <div className="tools">
-          <button type="button" onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
+          <button type="button" className="btn-theme" onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
-          <button type="button" onClick={togglePause}>{paused ? "Resume" : "Pause"}</button>
-          <button type="button" onClick={clearAll}>Clear</button>
-          <Link className="btn" href="/cases">Case studies</Link>
-          <Link className="btn" href="/team">Team</Link>
-          <Link className="btn" href="/docs">Docs</Link>
+          <button type="button" className="btn-control" onClick={togglePause}>{paused ? "Resume" : "Pause"}</button>
+          <button type="button" className="btn-control" onClick={clearAll}>Clear</button>
+          <Link className="btn btn-nav" href="/cases">Case studies</Link>
+          <Link className="btn btn-nav" href="/team">Team</Link>
+          <Link className="btn btn-nav" href="/docs">Docs</Link>
         </div>
       </header>
 

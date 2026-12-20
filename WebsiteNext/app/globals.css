@@ -496,3 +496,16 @@ header { min-width: 0; }
   .docs-layout, .team-page, .cases-page { max-width: 1480px; }
 }
 .site-footer .site-copyright { margin-top: 6px; font-size: .8rem; }
+/* Header button groups on the monitor page (color only) */
+.btn-control { --grp: #b03060; } /* Pause, Clear: crimson, like the ECG trace */
+.btn-nav     { --grp: #2563a6; } /* Case studies, Team, Docs: blue */
+.btn-theme   { --grp: #b7791f; } /* Dark mode: gold, the only one */
+
+.tools .btn-control, .tools .btn-nav, .tools .btn-theme {
+  color: color-mix(in srgb, var(--grp) 65%, var(--ink));
+  background: color-mix(in srgb, var(--grp) 14%, var(--card));
+  border-color: var(--grp);
+}
+.tools .btn-control:hover, .tools .btn-nav:hover, .tools .btn-theme:hover {
+  border-color: var(--ink);
+}
