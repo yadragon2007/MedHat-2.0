@@ -12,7 +12,10 @@
 //
 // The rhythm (the vitals pots are only read for the [mobitz] log now; Vitals.ino: GPIO34 / 35 / 32
 // -> demand index D = 0.5*sweat + 0.3*tempNorm + 0.2*lowBP, 0..1):
-//   1. The P wave rate is FIXED at 70 BPM (P every 857 ms). The pots do not change it any more.
+//   1. His own sinus P waves are FIXED at 70 BPM (P every 857 ms). The rate goes ABOVE 70 only when
+//      the MedHat paces the atrium faster (its 3 vitals pots: sweat, temperature, blood pressure ->
+//      70 .. 100 BPM, MedHat Mode2_MobitzII.ino). A paced P resets the sinus node and goes through
+//      the same 4:3 block and the same 160 ms PR.
 //   2. The block itself is FIXED 4:3 at every rate: three normal beats (P, PR 160 ms, QRS, T),
 //      then a P wave in its normal place with NO QRS after it (a flat gap), then it repeats.
 //        P  P  P  P  | P  P  P  P  | ...
@@ -76,6 +79,7 @@ unsigned long mbLastQrs = 0;                 // last ventricular beat, own or pa
 unsigned long mbInterval = 857;              // P to P interval now (ms)
 int mbRatio = MB_RATIO;                      // N of N:(N-1) conduction, always 4 (4:3)
 int mbPos = 0;                               // P wave number in the cycle, 0 .. mbRatio-1 (the last is blocked)
+unsigned long mbLastPP = 0;                  // last P-P interval (ms), for the [mobitz] log
 char mbLastP[17] = "";                       // last P waves for the [mobitz] log: C conducted, B blocked
 
 // Shared with the ECG task (core 0): the current and the previous beat
@@ -136,7 +140,7 @@ bool mbTakeVentPace() {
 }
 
 // ---- Serial check of the rhythm (debug only, no effect on servos or ECG) ----
-// Every 5 s: "[mobitz] D 0.97 (sweat 98 %, BP 75, temp 40.1) atrial 118 BPM, block 4:3, last P: CCCBCCCB"
+// Every 5 s: "[mobitz] last P-P 857 ms = 70 BPM (...), block 4:3, last P: CCCBCCCB"
 // C = conducted P (QRS follows), B = blocked P (no QRS). The atrium servo moves on every letter,
 // the ventricle servo only on C. If the strip on the website does not show a lone P for every B,
 // the board is not running this code.
@@ -154,8 +158,9 @@ void mbLogUpdate() {
   if (millis() - last < 5000) return;
   last = millis();
   const Vitals &v = vitalsUpdate();
-  Serial.printf("[mobitz] D %.2f (sweat %.0f %%, BP %.0f, temp %.1f) atrial %.0f BPM, block %d:%d, last P: %s\n",
-                v.demand, v.sweat, v.pressure, v.temp, 60000.0f / (float)mbInterval, mbRatio, mbRatio - 1, mbLastP);
+  (void)v;   // the rate comes from the MedHat pots now (its own "[mb] vitals" line)
+  Serial.printf("[mobitz] last P-P %lu ms = %.0f BPM (own sinus 70, faster = MedHat atrial pacing), block %d:%d, last P: %s\n",
+                mbLastPP, mbLastPP ? 60000.0f / (float)mbLastPP : 0.0f, mbRatio, mbRatio - 1, mbLastP);
 }
 
 // One P wave at pAt (own or paced). Conducted -> own narrow QRS at pAt + 160 ms,
@@ -171,6 +176,7 @@ void mbAtrialBeat(unsigned long pAt, bool paced) {
   float qt = mbFitQt(ecgQtMs(MB_QTC_MS, (float)rr), qrsAt, MB_MIN_QT_MS);
   ecgPublishPacedBeat(mbBeat, mbPrevBeat, pAt, MB_PR_MS, (uint16_t)qt, conducted,
                       paced ? ECG_PACE_ATRIAL : ECG_PACE_NONE);
+  mbLastPP = pAt - mbLastAtrial;
   mbLastAtrial = pAt;
 
   servoBeat(atriumServo, MB_A_MOVE);               // 140 ms (+ up to 20 ms servo loop overshoot)

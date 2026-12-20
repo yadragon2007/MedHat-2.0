@@ -102,6 +102,35 @@ const uint32_t MB_T_SENSE_BLOCK_MS = 550;       // case settings: no ventricular
 volatile uint32_t mbTWaveIgnored = 0;           // "R" detections dropped as T waves (Serial log)
 
 const uint32_t MB_LRI_MS = 60000UL / MB_LOWER_RATE_BPM;    // 1000 ms
+
+// ---------- Rate from the 3 vitals pots (same mechanism as Mode3_CompleteHeartBlock.ino) ----------
+// His sinus node (Human) is fixed at 70 BPM. The MedHat pots (sweat, temperature, blood pressure,
+// demand index D = rrDemand, the same D as cases 1 and 3) set a sensor rate:
+//     sensor rate = 70 + D x (100 - 70)        70 at rest .. 100 at D = 1
+// ramping +5 / -2 BPM per s like the other cases. Above 70 MedHat paces the ATRIUM at that rate:
+// the paced P goes through his same 4:3 block (P-QRS-T x 3, then P alone), the same PR 160 and the
+// same rule for the ventricle (pulse only after the P with no QRS). At rest (70) no atrial pace:
+// his own sinus P waves come first. Max 100: at 600 ms per P, a blocked P's pulse (P + 280) and
+// the ventricle servo (250 ms) are over before the next P.
+const float    MB_RR_MIN_BPM = 70.0f;
+const float    MB_RR_MAX_BPM = 100.0f;
+float          mbRate = MB_RR_MIN_BPM;                     // rate now (BPM)
+volatile uint32_t mbIntervalMs = MB_LRI_MS;                // atrial escape interval now
+
+// Every 200 ms of ECG time: ramp the rate toward the sensor rate. At 70 the escape interval
+// stays at the lower rate (1000 ms), so we never race his own 70 BPM sinus P waves.
+void mbRateTick(uint32_t now) {
+  static uint32_t last = 0;
+  if (now - last < 200) return;
+  float dt = (now - last) / 1000.0f;
+  last = now;
+  float sensor = MB_RR_MIN_BPM + rrDemand * (MB_RR_MAX_BPM - MB_RR_MIN_BPM);
+  float step = sensor - mbRate;
+  float up = RR_UP_BPM_PER_S * dt, down = RR_DOWN_BPM_PER_S * dt;
+  mbRate += (step > up) ? up : (step < -down ? -down : step);
+  mbRate = constrain(mbRate, MB_RR_MIN_BPM, MB_RR_MAX_BPM);
+  mbIntervalMs = (mbRate < MB_RR_MIN_BPM + 1.0f) ? MB_LRI_MS : (uint32_t)(60000.0f / mbRate + 0.5f);
+}
 const uint32_t MB_URI_MS = 60000UL / MB_UPPER_TRACK_BPM;   //  500 ms
 
 // ---------- State (ecgSampleTask only, except what loop() reads for the report) ----------
@@ -186,7 +215,7 @@ void mbVentBeat(uint32_t onset, bool paced) {
 
 void mbAtrialBeat(uint32_t at, uint32_t avMs) {
   pmLastAEvent = at;                         // also closes the detector's P window (atrial refractory)
-  mbNextAPace = at + MB_LRI_MS;
+  mbNextAPace = at + mbIntervalMs;
   mbAvPending = true;
   // Blocked-only: wait a bit longer, so a QRS that started inside the AV delay is still seen in time.
   // Case settings: pace exactly at the programmed AV delay, like the real device (that is what
@@ -254,7 +283,7 @@ void mbOnRSensed(uint32_t now) {
   uint32_t at = now - (MB_PR_MS + PM_R_PEAK_MS);
   if ((int32_t)(at - pmLastAEvent) > (int32_t)PM_A_REFRACT_MS) {
     pmLastAEvent = at;
-    mbNextAPace = at + MB_LRI_MS;
+    mbNextAPace = at + mbIntervalMs;
     mbAtrialRate(at);
     pmASensed++;
     pmEmitMode(at, "AS", PM_DDD);
@@ -269,6 +298,8 @@ void mbStart(uint32_t now) {
   pmPWinExtraMs = 0.0f;
   pmPWindowAfterR = MB_PVARP_MS;
   pmLastAEvent = now;
+  mbRate = MB_RR_MIN_BPM;
+  mbIntervalMs = MB_LRI_MS;
   mbNextAPace = now + MB_LRI_MS;             // give the heart one full interval first
   pmLastVEvent = now - MB_URI_MS;
   pmLastR = now - PM_V_REFRACT_MS;
@@ -343,7 +374,8 @@ void mobitzIITick(uint32_t now, uint16_t mv) {
     }
   }
 
-  // No atrial beat for 1000 ms (sinus below 60): pace the atrium
+  // No atrial beat for one interval (1000 ms at rest, shorter when the pots raise the rate): pace the atrium
+  mbRateTick(now);
   if ((int32_t)(now - mbNextAPace) >= 0 && !mbAvPending && !pmPulseA && !pmPulseV) mbPaceAtrium(now);
 }
 
@@ -364,17 +396,27 @@ void mobitzReportUpdate() {
   float aI = mbAIntervalMs, vI = mbVIntervalMs;
   float aRate = aI > 0.0f ? 60000.0f / aI : 0.0f;
   float vRate = vI > 0.0f ? 60000.0f / vI : 0.0f;
-  char msg[420];
+  char msg[520];
   int len = snprintf(msg, sizeof(msg),
                      "[\"pacer\",{\"case\":2,\"exact\":%d,\"mode\":\"DDD\",\"lrl\":%lu,\"url\":%lu,\"sav\":%lu,\"pav\":%lu,\"av\":%lu,"
                      "\"vip\":%d,\"pvarp\":%lu,\"lead\":%d,\"apPct\":%.1f,\"vpPct\":%.1f,\"aRate\":%.1f,\"vRate\":%.1f,\"held\":%lu,"
+                     "\"rate\":%.1f,\"sensor\":%.1f,\"interval\":%lu,"
                      "\"d\":%.3f,\"dSweat\":%.3f,\"dTemp\":%.3f,\"dBp\":%.3f}]",
                      mbCaseExact ? 1 : 0,
                      (unsigned long)MB_LOWER_RATE_BPM, (unsigned long)MB_UPPER_TRACK_BPM,
                      (unsigned long)(mbCaseExact ? MB_SAV_CASE_MS : MB_SAV_MS), (unsigned long)MB_PAV_MS, (unsigned long)mbAvNowMs,
                      mbCaseExact && mbVipOn ? 1 : 0, (unsigned long)MB_PVARP_MS, mbLeadActive ? 1 : 0, apPct, vpPct, aRate, vRate,
-                     (unsigned long)mbHeldAtUtr, rrDemand, rrSweatN, rrTempN, rrLowBpN);
+                     (unsigned long)mbHeldAtUtr, mbRate, MB_RR_MIN_BPM + rrDemand * (MB_RR_MAX_BPM - MB_RR_MIN_BPM),
+                     (unsigned long)mbIntervalMs, rrDemand, rrSweatN, rrTempN, rrLowBpN);
   if (socketOnline()) socketIO.sendEVENT(msg, len);
+  // Every 5 s (PACER_LOG): the vitals and the rate they ask for
+  static unsigned long lastRateLog = 0;
+  if (PACER_LOG && millis() - lastRateLog >= 5000) {
+    lastRateLog = millis();
+    Serial.printf("[mb] vitals: sweat %.0f %%, temp %.1f C, BP %.0f mmHg -> D %.2f -> rate %.0f BPM (target %.0f), A %.0f / V %.0f BPM, V paced %.0f%%\n",
+                  vitalSweat, vitalTemp, vitalPressure, rrDemand, mbRate,
+                  MB_RR_MIN_BPM + rrDemand * (MB_RR_MAX_BPM - MB_RR_MIN_BPM), aRate, vRate, vpPct);
+  }
   if (PACER_LOG && !ECG_SERIAL_PLOT) {
     Serial.printf("[ddd] A %.0f BPM, V %.0f BPM, AV %lu ms, A paced %.0f%%, V paced %.0f%%, T waves ignored %lu\n",
                   aRate, vRate, (unsigned long)mbAvNowMs, apPct, vpPct, (unsigned long)mbTWaveIgnored);

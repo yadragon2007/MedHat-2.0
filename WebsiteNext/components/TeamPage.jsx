@@ -16,7 +16,7 @@ function CoverImage() {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       className="team-cover-img"
-      src="/team/cover.jpg"
+      src="/team/group.jpeg"
       alt="The MedHat team"
       onError={() => setFailed(true)}
     />

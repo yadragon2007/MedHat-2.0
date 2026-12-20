@@ -183,7 +183,7 @@ One server does both jobs. It serves the page on port 3000, and it takes the ECG
 |---|---|---|---|
 | 0 Normal | 1 | Green | Normal sinus rhythm. MedHat only listens. |
 | 1 Sick sinus | 2 | Red 1 | Sinus arrest. MedHat paces the atrium (AAI, to DDD if needed). |
-| 2 Mobitz II | 3 | Red 2 | Fixed 4:3 block: every 4th P wave has no QRS. MedHat (DDD) paces the ventricle only after that blocked P. |
+| 2 Mobitz II | 3 | Red 2 | Fixed 4:3 block: every 4th P wave has no QRS. MedHat (DDD) paces the ventricle only after that blocked P. Rate 70 BPM at rest, up to 100 with the vitals pots (MedHat paces the atrium faster). |
 | 3 Complete heart block | 4 | Red 3 | Atria and ventricle beat separately. MedHat paces both (DDDR). |
 
 Pick a mode with the four buttons at the top of the website, or press a button on the Human board. Both change the mode for every open page and for MedHat.
