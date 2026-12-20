@@ -222,12 +222,12 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .case-jump .mode-tab.ok { border-left-color: var(--ok); }
 .case-jump .mode-tab.bad { border-left-color: var(--bad); }
 .case-jump .mode-tab:hover { border-color: var(--ink); }
-.cases-page .card h2 { font-size: 1.15rem; }
+.cases-page .card h2 { font-size: 1.15rem; font-family: Georgia, "Times New Roman", serif; }
 .cases-page h3 {
   margin: 14px 0 4px; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
 }
 .use-grid { display: grid; gap: 10px; margin-top: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-.use-item { padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid #2563a6; border-radius: 6px; }
+.use-item { padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid #672ba7; border-radius: 6px; }
 .use-item h3 { margin: 0 0 4px; color: var(--ink); text-transform: none; letter-spacing: 0; font-size: .95rem; }
 .use-item p { margin: 0; font-size: .88rem; line-height: 1.45; }
 .case-card { scroll-margin-top: 12px; border-left: 5px solid var(--bad); padding: 16px 18px 14px; }
@@ -298,9 +298,15 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .carousel-controls button { min-width: 44px; min-height: 44px; font-size: 1.1rem; }
 .team-track {
   list-style: none; margin: 0; padding: 4px 2px 14px; display: flex; gap: 14px;
-  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  overflow-x: auto; scroll-snap-type: x mandatory;
 }
-.team-track::-webkit-scrollbar { display: none; }
+.team-track::-webkit-scrollbar { height: 10px; }
+.team-track::-webkit-scrollbar-track { background: var(--grid); border-radius: 5px; }
+.team-track::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 5px; }
+.team-track::-webkit-scrollbar-thumb:hover { background: var(--ink); }
+@supports not selector(::-webkit-scrollbar) {
+  .team-track { scrollbar-width: thin; scrollbar-color: var(--muted) var(--grid); }
+}
 .team-track:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .team-card {
   flex: 0 0 min(100%, 260px); scroll-snap-align: start; box-sizing: border-box;
@@ -366,6 +372,8 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .bottom-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 .case-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
+.case-cta .try-text,
+.try-card .try-text { flex-basis: 100%; }
 
 /* Site footer (shared by every page) */
 .site-footer {
@@ -383,7 +391,6 @@ a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .team-head .tools { justify-content: center; }
   .team-section { text-align: center; }
   .team-section > .sub { margin-left: auto; margin-right: auto; }
-  .team-track { justify-content: flex-start; }
   .carousel-controls { justify-content: center; }
   .try-card, .case-cta { justify-content: center; text-align: center; }
   .try-text { flex-basis: 100%; }
@@ -462,7 +469,6 @@ header { min-width: 0; }
   .case-card > summary { padding-right: 36px; }
   .case-drop > summary { flex-wrap: wrap; row-gap: 4px; }
   .case-drop-title { flex: 1 1 100%; }
-  .team-card { flex-basis: min(100%, 300px); }
   .docs-figure img { min-width: 560px; }
 }
 
@@ -490,3 +496,16 @@ header { min-width: 0; }
   .docs-layout, .team-page, .cases-page { max-width: 1480px; }
 }
 .site-footer .site-copyright { margin-top: 6px; font-size: .8rem; }
+/* Header button groups on the monitor page (color only) */
+.btn-control { --grp: #b03060; } /* Pause, Clear: crimson, like the ECG trace */
+.btn-nav     { --grp: #2563a6; } /* Case studies, Team, Docs: blue */
+.btn-theme   { --grp: #b7791f; } /* Dark mode: gold, the only one */
+
+.tools .btn-control, .tools .btn-nav, .tools .btn-theme {
+  color: color-mix(in srgb, var(--grp) 65%, var(--ink));
+  background: color-mix(in srgb, var(--grp) 14%, var(--card));
+  border-color: var(--grp);
+}
+.tools .btn-control:hover, .tools .btn-nav:hover, .tools .btn-theme:hover {
+  border-color: var(--ink);
+}
