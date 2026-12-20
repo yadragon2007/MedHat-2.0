@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visit our website</title>
+<style>
+  :root {
+    --paper: #fbf4f0;
+    --grid: #efd2cb;
+    --ink: #2a2225;
+    --muted: #7a6a6e;
+    --card: #fffaf7;
+    --line: #e3c3bb;
+  }
+  :root[data-theme="dark"] {
+    --paper: #1d1719;
+    --grid: #3a2b2f;
+    --ink: #f3e8e4;
+    --muted: #b09ca1;
+    --card: #251d20;
+    --line: #4a373c;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+    background-position: -1px -1px;
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+  }
+
+  header {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 12px; padding: 20px clamp(14px, 3vw, 32px) 8px;
+  }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 700; font-size: clamp(1.4rem, 3vw, 2rem); margin: 0; letter-spacing: -0.01em;
+  }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, a.btn {
+    font: inherit; font-size: .85rem; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center;
+  }
+  button:hover, a.btn:hover { border-color: var(--ink); }
+  button:focus-visible, a.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  main {
+    display: grid; padding: 8px clamp(14px, 3vw, 32px) 32px;
+    max-width: 520px; margin: 0 auto; width: 100%; flex: 1; align-content: center;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    gap: 14px; padding: 28px 22px;
+  }
+  .card h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 1.5rem; }
+  .sub { margin: 0; font-size: .95rem; line-height: 1.5; max-width: 38ch; color: var(--muted); }
+
+  /* The QR code is always black on white, in light and dark mode, so phones can scan it */
+  .qr-frame { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; line-height: 0; background: #fff; }
+  .qr { display: block; width: min(70vw, 280px); height: auto; }
+
+  .try-link {
+    display: inline-flex; align-items: center; padding: 12px 18px; border-radius: 8px;
+    text-decoration: none; font-weight: 600; font-size: 1rem;
+    color: var(--card); background: var(--ink); border: 1px solid var(--ink);
+  }
+  .try-link:hover { opacity: .88; }
+  .try-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .qr-url { font-size: .9rem; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>QR code</h1>
+  <div class="tools">
+    <button type="button" id="themeBtn">Dark mode</button>
+    <a class="btn" href="https://med-hat-2-0.vercel.app/">Back to monitor</a>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Visit our website</h2>
+    <p class="sub">Scan the code with your phone camera to open the MedHat website.</p>
+
+    <div class="qr-frame">
+      <svg class="qr" viewBox="-4 -4 37 37" shape-rendering="crispEdges" role="img"
+           aria-label="QR code that opens the MedHat website">
+        <rect x="-4" y="-4" width="37" height="37" fill="#fff"/>
+        <path fill="#000" d="M0 0h7v1h-7zM10 0h3v1h-3zM15 0h2v1h-2zM19 0h2v1h-2zM22 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM10 1h1v1h-1zM17 1h2v1h-2zM20 1h1v1h-1zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h2v1h-2zM11 2h1v1h-1zM14 2h1v1h-1zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h3v1h-3zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM17 3h1v1h-1zM22 3h1v1h-1zM24 3h3v1h-3zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h1v1h-1zM10 4h1v1h-1zM13 4h3v1h-3zM18 4h3v1h-3zM22 4h1v1h-1zM24 4h3v1h-3zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h1v1h-1zM10 5h1v1h-1zM12 5h7v1h-7zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h7v1h-7zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h2v1h-2zM15 7h2v1h-2zM19 7h2v1h-2zM0 8h1v1h-1zM2 8h5v1h-5zM11 8h1v1h-1zM14 8h1v1h-1zM17 8h1v1h-1zM20 8h1v1h-1zM22 8h5v1h-5zM0 9h1v1h-1zM4 9h2v1h-2zM7 9h1v1h-1zM9 9h1v1h-1zM11 9h1v1h-1zM16 9h1v1h-1zM18 9h7v1h-7zM28 9h1v1h-1zM0 10h3v1h-3zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h4v1h-4zM15 10h2v1h-2zM21 10h4v1h-4zM3 11h2v1h-2zM8 11h2v1h-2zM12 11h1v1h-1zM14 11h2v1h-2zM19 11h3v1h-3zM23 11h1v1h-1zM25 11h1v1h-1zM27 11h1v1h-1zM0 12h1v1h-1zM2 12h1v1h-1zM4 12h3v1h-3zM8 12h3v1h-3zM15 12h1v1h-1zM17 12h1v1h-1zM19 12h1v1h-1zM25 12h2v1h-2zM0 13h1v1h-1zM2 13h1v1h-1zM5 13h1v1h-1zM7 13h3v1h-3zM11 13h4v1h-4zM16 13h4v1h-4zM21 13h2v1h-2zM24 13h1v1h-1zM28 13h1v1h-1zM1 14h1v1h-1zM5 14h2v1h-2zM11 14h6v1h-6zM21 14h1v1h-1zM24 14h3v1h-3zM2 15h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM11 15h3v1h-3zM15 15h2v1h-2zM18 15h1v1h-1zM23 15h2v1h-2zM27 15h1v1h-1zM2 16h1v1h-1zM6 16h7v1h-7zM14 16h2v1h-2zM17 16h2v1h-2zM20 16h1v1h-1zM25 16h2v1h-2zM0 17h6v1h-6zM7 17h4v1h-4zM12 17h1v1h-1zM16 17h4v1h-4zM22 17h3v1h-3zM26 17h1v1h-1zM28 17h1v1h-1zM0 18h1v1h-1zM3 18h5v1h-5zM9 18h1v1h-1zM15 18h1v1h-1zM17 18h1v1h-1zM20 18h1v1h-1zM23 18h2v1h-2zM26 18h1v1h-1zM0 19h1v1h-1zM2 19h1v1h-1zM4 19h2v1h-2zM10 19h2v1h-2zM14 19h3v1h-3zM18 19h1v1h-1zM20 19h2v1h-2zM23 19h2v1h-2zM27 19h1v1h-1zM0 20h1v1h-1zM2 20h3v1h-3zM6 20h4v1h-4zM11 20h2v1h-2zM15 20h3v1h-3zM19 20h6v1h-6zM26 20h3v1h-3zM8 21h1v1h-1zM11 21h4v1h-4zM16 21h1v1h-1zM18 21h1v1h-1zM20 21h1v1h-1zM24 21h5v1h-5zM0 22h7v1h-7zM9 22h1v1h-1zM11 22h1v1h-1zM13 22h4v1h-4zM18 22h3v1h-3zM22 22h1v1h-1zM24 22h3v1h-3zM0 23h1v1h-1zM6 23h1v1h-1zM8 23h4v1h-4zM13 23h1v1h-1zM16 23h1v1h-1zM20 23h1v1h-1zM24 23h1v1h-1zM28 23h1v1h-1zM0 24h1v1h-1zM2 24h3v1h-3zM6 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM17 24h1v1h-1zM20 24h5v1h-5zM26 24h2v1h-2zM0 25h1v1h-1zM2 25h3v1h-3zM6 25h1v1h-1zM8 25h1v1h-1zM11 25h1v1h-1zM20 25h2v1h-2zM25 25h4v1h-4zM0 26h1v1h-1zM2 26h3v1h-3zM6 26h1v1h-1zM8 26h2v1h-2zM15 26h1v1h-1zM18 26h1v1h-1zM21 26h7v1h-7zM0 27h1v1h-1zM6 27h1v1h-1zM11 27h1v1h-1zM13 27h1v1h-1zM15 27h1v1h-1zM18 27h3v1h-3zM22 27h4v1h-4zM27 27h1v1h-1zM0 28h7v1h-7zM8 28h1v1h-1zM11 28h1v1h-1zM13 28h5v1h-5zM23 28h1v1h-1zM26 28h1v1h-1z"/>
+      </svg>
+    </div>
+
+
+    <a class="qr-url" href="https://med-hat-2-0.vercel.app/team" target="_blank" rel="noopener noreferrer">med-hat-2-0.vercel.app/team</a>
+  </section>
+</main>
+
+<script>
+  // Same theme choice as the rest of the site (saved in localStorage)
+  var root = document.documentElement;
+  var btn = document.getElementById("themeBtn");
+
+  function applyTheme(theme) {
+    root.dataset.theme = theme;
+    btn.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+    try { localStorage.setItem("theme", theme); } catch (e) {}
+  }
+
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  applyTheme(saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+
+  btn.addEventListener("click", function () {
+    applyTheme(root.dataset.theme === "dark" ? "light" : "dark");
+  });
+</script>
+</body>
+</html>
