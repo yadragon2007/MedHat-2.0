@@ -87,7 +87,7 @@ export const MODES = [
     button: "Human button 3 (red LED 2)",
     severity: "bad",
     ecg: [
-      "P waves at a fixed, regular rate: 70 bpm.",
+      "P waves at a regular rate: 70 bpm at rest. Sweat, fever or low blood pressure (the 3 MedHat pots) raise it up to 100 bpm: MedHat paces the atrium faster, with the same 4:3 pattern.",
       "The PR interval is normal (160 ms) and the same on every conducted beat. It never grows longer first (not Wenckebach).",
       "Some P waves are not conducted (a P with no QRS). Fixed 4:3 block: three normal beats, then a P wave in its normal place with no QRS after it, and again. Every P wave is visible: a blocked P comes after the T wave and is followed by a flat gap where the QRS is missing.",
       "Without the pacemaker the ventricle beats only 3 times for every 4 P waves (52 bpm at rest).",
@@ -476,7 +476,7 @@ export function createDemoHeart(modeId, onPace, getVitals, getPacerConfig) {
           }
         }
       } else if (modeId === 2) {
-        // His sinus node speeds up with demand (70 bpm at rest, +50 at D = 1); the block worsens with D.
+        // 70 bpm at rest, up to 100 with the vitals (D); always the same 4:3 block.
         // Every P is sensed (AS). Case settings: pace 150 ms after every P (VIP: 250 ms for 3 beats
         // every 30 s -> the pace lands on his own QRS = pseudo-fusion). Blocked-only: pace only
         // the blocked P waves, 260 ms after the P. Never sooner than the upper tracking rate allows.
@@ -498,7 +498,8 @@ export function createDemoHeart(modeId, onPace, getVitals, getPacerConfig) {
           }
         }
         mbAvNow = av;
-        const nextP = a + 60000 / 70; // fixed 70 bpm, like Human Mode3_MobitzII.ino
+        // 70 bpm at rest; the vitals raise it up to 100 (MedHat paces the atrium faster, Mode2_MobitzII.ino)
+        const nextP = a + 60000 / (70 + 30 * rr.d);
         events.push({ type: "P", t: a });
         paceQueue.push({ t: a, ev: "AS", mode: "DDD" });
         paced.as++;
